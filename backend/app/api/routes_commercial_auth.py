@@ -35,6 +35,10 @@ def _enabled():
         raise HTTPException(404, 'Recurso indisponível.')
 
 
+def _production():
+    return settings.app_env.strip().lower() == 'production'
+
+
 def _origin(request):
     expected = settings.public_url.rstrip('/') or str(request.base_url).rstrip('/')
     if request.headers.get('origin') != expected:
@@ -82,7 +86,7 @@ def login(payload: Login, request: Request):
         db.commit()
     response = JSONResponse(dict(authenticated=True, organization_id=principal.organization_id,
                                  role=principal.role, csrf_token=csrf))
-    response.set_cookie(COOKIE, raw, httponly=True, secure=settings.app_env == 'production',
+    response.set_cookie(COOKIE, raw, httponly=True, secure=_production(),
                         samesite='strict', max_age=28800, path=COOKIE_PATH)
     return response
 
@@ -120,5 +124,6 @@ def logout(payload: Scope, request: Request):
         revoke_session(db, raw)
         db.commit()
     response = JSONResponse({'ok': True})
-    response.delete_cookie(COOKIE, path=COOKIE_PATH)
+    response.delete_cookie(COOKIE, path=COOKIE_PATH, httponly=True,
+                           secure=_production(), samesite='strict')
     return response

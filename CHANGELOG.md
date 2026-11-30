@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Segurança: normaliza `APP_ENV` ao proteger e expirar o cookie da sessão comercial, preservando `Secure`, `HttpOnly`, `SameSite=Strict` e o caminho restrito em todas as grafias válidas de produção.
+
 - Interface: remove a entrada e o fluxo de IA também do workspace comercial; o backend permanece desligado e sem chamadas ao provedor.
 
 - LGPD: retenção configurável de contatos institucionais inválidos ou vinculados a empresas suprimidas, desativada por padrão, com prévia obrigatória, lote limitado, cursor de continuação e auditoria sem registrar o valor do contato.

@@ -112,3 +112,20 @@ Consulte `docs/auditoria-retomada-2026-11-26.md`: #222 corrigiu descompressão e
 
 Piloto autorizado pelo proprietário: cinco CNPJs (Ágil, A M Consultoria, Albatroz, Mania Telecom e Converge), sem envio, API paga ou rotina recorrente. Em 26/11 foi criada apenas Ágil, ID 23359, CNPJ 18054044000160, razão social FELIPE LOPES FRANCO LTDA, ainda sem enriquecimento cadastral e sem coleta. Não duplicar. Em 27/11 foram cadastrados e confirmados pela UI os demais: A M Consultoria ID 23360, Albatroz ID 23361, Mania Telecom ID 23362 e Converge ID 23363. Os cinco ainda aguardam atualização cadastral e coleta. A interface não expõe o endpoint existente de atualização cadastral: corrigir antes de liberar a coleta. O piloto e a homologação integral continuam pendentes.
 
+## Continuidade de 30/11/2026
+
+- PR #228 integrado em `85abe78f35690cde4886d857d0b21fbd5d7c38cc`; Railway deployment
+  `27cff577-8adb-411b-8a85-266d4dff0768` observado em `SUCCESS`. Smoke anônimo
+  no modo real de produção: 29/29 verificações, revisão exata e zero respostas
+  5xx na janela observada. Os ativos publicados não contêm o módulo, a rota ou
+  a chamada de geração do Assistente IA.
+- O workspace comercial continua desativado em produção. A auditoria de código
+  encontrou comparação não normalizada de `APP_ENV` no cookie comercial: uma
+  grafia válida como `Production` poderia omitir `Secure`. A branch
+  `codex/security-subscription-hardening` normaliza o ambiente ao emitir e
+  expirar o cookie e adiciona regressão HTTP; 467 testes backend aprovados
+  localmente. Este trabalho ainda exige CI, decisão de merge e implantação.
+- O Radar recorrente não foi ativado. Branch, commit e cron permanecem apenas
+  staged no patch Railway `9049b3af-559c-48e9-bde2-f2aa0418c21b`; não aplicar o
+  patch sem autorização separada de custo e operação recorrente.
+
