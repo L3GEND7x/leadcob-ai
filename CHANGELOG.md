@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Operação: adiciona ensaio autenticado e limitado do piloto institucional, com prévia padrão, SHA exato, atualização cadastral, fila de até cinco CNPJs, um processamento por empresa e relatório agregado sem expor contatos; sem mensagens, API paga ou agendamento.
+
 - Operação: o smoke externo repete uma única vez erros transitórios de transporte, nunca respostas HTTP, e registra a quantidade de tentativas sem expor detalhes internos da exceção.
 
 - Segurança: normaliza `APP_ENV` ao proteger e expirar o cookie da sessão comercial, preservando `Secure`, `HttpOnly`, `SameSite=Strict` e o caminho restrito em todas as grafias válidas de produção.
