@@ -1,4 +1,5 @@
 import pytest
+import urllib.error
 from app.jobs.release_smoke import CHECKS, ReleaseSmokeFailed, run, validate_base
 from app.db.database import Base
 from app.db import models
@@ -47,6 +48,34 @@ def test_release_anonymous_smoke_disabled_and_enabled():
         assert len(result["checks"])==len(CHECKS)
         assert result["production_release_ready"] is False
         assert all(x["passed"] for x in result["checks"])
+
+
+def test_release_smoke_retries_only_transient_transport_errors_once():
+    calls = {}
+    fallback = fake_response()
+    retried_path = "/api/companies/search?uf=AM&page=1&per_page=1"
+
+    def transient(base, method, path):
+        calls[path] = calls.get(path, 0) + 1
+        if path == retried_path and calls[path] == 1:
+            raise urllib.error.URLError("timed out")
+        return fallback(base, method, path)
+
+    result = run("https://example.test", request=transient)
+    assert result["checks_passed"]
+    retried = next(row for row in result["checks"] if row["check"] == "owner_company_search_private")
+    assert retried["attempts"] == 2
+    assert all(row["attempts"] == 1 for row in result["checks"] if row is not retried)
+
+    def persistent(base, method, path):
+        if path == retried_path:
+            raise TimeoutError("still timed out")
+        return fallback(base, method, path)
+
+    failed = run("https://example.test", request=persistent)
+    row = next(row for row in failed["checks"] if row["check"] == "owner_company_search_private")
+    assert not row["passed"] and row["status"] is None and row["attempts"] == 2
+    assert "still timed out" not in str(failed)
 
 
 def test_release_smoke_rejects_stale_build_private_leak_and_bad_url():

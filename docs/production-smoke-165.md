@@ -2,6 +2,8 @@
 
 Workflow Producao — smoke externo anonimo: roda em pull requests que alteram o smoke, após push do workflow, execução manual e a cada seis horas. Sem credenciais, sem escrita, sem chamadas OpenAI, sem acesso financeiro. Verifica health, HTML/CSS/JS, anonimato da sessão comercial e bloqueios de acesso a páginas do proprietário. A CLI permite --expected-sha com commit aprovado em execuções controladas. Não substitui autorização com dois assinantes reais, conciliação financeira, worker em produção, recuperação de backup e LGPD.
 
+Cada verificação repete no máximo uma vez somente quando ocorre `TimeoutError` ou `URLError`. Respostas HTTP, inclusive 4xx e 5xx, nunca são repetidas. O relatório expõe `attempts` sem incluir detalhes privados da exceção; duas falhas de transporte continuam reprovando o controle com `status=null`.
+
 A Railway pode estar fixada a um commit específico; push no GitHub não necessariamente atualiza produção automaticamente. Comparar SHA do deploy, verificar logs e só alterar o pin após homologação. Falhas deste job podem significar indisponibilidade pública ou bloqueio de rede do runner e exigem investigação.
 ## Ampliação de segurança — PR #174
 
