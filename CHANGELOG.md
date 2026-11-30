@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Operação: o smoke externo repete uma única vez erros transitórios de transporte, nunca respostas HTTP, e registra a quantidade de tentativas sem expor detalhes internos da exceção.
+
 - Segurança: normaliza `APP_ENV` ao proteger e expirar o cookie da sessão comercial, preservando `Secure`, `HttpOnly`, `SameSite=Strict` e o caminho restrito em todas as grafias válidas de produção.
 
 - Interface: remove a entrada e o fluxo de IA também do workspace comercial; o backend permanece desligado e sem chamadas ao provedor.

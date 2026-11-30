@@ -75,6 +75,17 @@ def validate_base(base):
     return base.rstrip("/")
 
 
+def request_with_retry(request, base, method, path):
+    """Retry one transient transport failure; HTTP responses are never retried."""
+    for attempts in (1, 2):
+        try:
+            status, body = request(base, method, path)
+            return status, body, attempts
+        except (TimeoutError, urllib.error.URLError):
+            if attempts == 2:
+                return None, b"", attempts
+
+
 def run(base_url, *, commercial_enabled=False, expected_sha=None, request=None):
     base=validate_base(base_url)
     if expected_sha is not None and (len(expected_sha)!=40 or any(
@@ -84,8 +95,9 @@ def run(base_url, *, commercial_enabled=False, expected_sha=None, request=None):
     result=[]
     failures=[]
     for name,method,path in CHECKS:
+        attempts=1
         try:
-            status,body=request(base,method,path)
+            status,body,attempts=request_with_retry(request,base,method,path)
             if name in ("health","dashboard","styles","commercial_asset"):
                 ok=status==200
             elif name=="owner_session_anonymous":
@@ -115,7 +127,7 @@ def run(base_url, *, commercial_enabled=False, expected_sha=None, request=None):
         except Exception:
             status=None
             ok=False
-        result.append(dict(check=name,status=status,passed=ok))
+        result.append(dict(check=name,status=status,passed=ok,attempts=attempts))
         if not ok:
             failures.append(name)
     return {"base":base,"checks":result,"checks_passed":not failures,
