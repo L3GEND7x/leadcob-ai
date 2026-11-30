@@ -129,3 +129,18 @@ Piloto autorizado pelo proprietário: cinco CNPJs (Ágil, A M Consultoria, Albat
   staged no patch Railway `9049b3af-559c-48e9-bde2-f2aa0418c21b`; não aplicar o
   patch sem autorização separada de custo e operação recorrente.
 
+## Continuidade do piloto em 30/11/2026
+
+- A branch `codex/institutional-pilot-runner` adiciona um executor autenticado
+  para o lote já autorizado de até cinco CNPJs. Prévia é o padrão; a execução
+  exige SHA implantado exato, senha digitada sem eco, `--execute` e confirmação
+  textual. O relatório não expõe os canais localizados.
+- O fluxo atualiza o cadastro público, registra somente sites com fonte e
+  titularidade revisadas, cria uma fila limitada e processa no máximo uma
+  empresa por alvo. Não chama IA ou busca paga, não envia mensagens e não ativa
+  cron ou worker recorrente.
+- Testes locais desta branch: `472 passed`; quatro regressões específicas cobrem
+  manifesto, prévia sem gravação, execução unitária e bloqueio de revisão
+  divergente. A execução produtiva segue pendente até existir sessão autenticada
+  do proprietário; nenhum CNPJ ou contato foi alterado por esta branch.
+
