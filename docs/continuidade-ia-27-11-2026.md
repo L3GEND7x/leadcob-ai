@@ -144,3 +144,20 @@ Piloto autorizado pelo proprietário: cinco CNPJs (Ágil, A M Consultoria, Albat
   divergente. A execução produtiva segue pendente até existir sessão autenticada
   do proprietário; nenhum CNPJ ou contato foi alterado por esta branch.
 
+## Auditoria do Radar e planos em 30/11/2026
+
+- Produção em `1d84c0bb9026609e48576e8f79a2c07278493306`. O catálogo comercial contém
+  Essential R$ 27, Professional R$ 117 e Enterprise R$ 397 com os limites
+  esperados, mas os três planos, a autenticação comercial e os entitlements
+  continuam inativos; não há cobrança ou assinatura real homologada.
+- O último lote PNCP permanece parcial, iniciado em 26/11/2026, e a última
+  leitura completa dos boards ocorreu em 16/11/2026. O patch Railway
+  `9049b3af-559c-48e9-bde2-f2aa0418c21b` continua staged, aponta para a revisão
+  antiga `f4cb749b24459d2c156493be7ac68c49c4526844` e não deve ser aplicado como
+  está. Cron recorrente continua sujeito a autorização separada de custo.
+- A API produtiva classificou vagas CLT do QuintoAndar como `freelance` porque
+  a raiz `autonom` também casava com `autonomia` e `gestão autônoma do tempo`.
+  A branch `codex/release-audit-232` restringe o rótulo autônomo a contexto
+  explícito de contratação, regime ou prestação profissional e adiciona
+  regressão para os dois cenários. Sem alteração de dados ou de produção.
+

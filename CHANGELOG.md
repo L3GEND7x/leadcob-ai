@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Radar: o filtro `Somente freelance` deixa de classificar vagas CLT que apenas exigem autonomia ou gestão autônoma; trabalho autônomo só é reconhecido quando o anúncio usa contexto explícito de contratação, regime ou prestação profissional.
+
 - Operação: adiciona ensaio autenticado e limitado do piloto institucional, com prévia padrão, SHA exato, atualização cadastral, fila de até cinco CNPJs, um processamento por empresa e relatório agregado sem expor contatos; sem mensagens, API paga ou agendamento.
 
 - Operação: o smoke externo repete uma única vez erros transitórios de transporte, nunca respostas HTTP, e registra a quantidade de tentativas sem expor detalhes internos da exceção.

@@ -196,6 +196,14 @@ def test_opportunities_filter_keywords_and_freelance():
                         description="Vaga efetiva CLT para cobrança B2B",
                         evidence="vaga publicada", source_name="teste", source_key="kw-clt-1",
                         status="review", score=50),
+            Opportunity(company_id=company.id, kind="hiring", title="Analista de cobrança com autonomia",
+                        description="Vaga efetiva CLT; exige autonomia e gestão autônoma do tempo",
+                        evidence="vaga publicada", source_name="teste", source_key="kw-clt-autonomia-1",
+                        status="review", score=50),
+            Opportunity(company_id=company.id, kind="hiring", title="Profissional autônomo de cobrança",
+                        description="Contratação de profissional autônomo para cobrança B2B",
+                        evidence="vaga publicada", source_name="teste", source_key="kw-autonomo-1",
+                        status="review", score=50),
             Opportunity(company_id=company.id, kind="hiring", title="Freelancer de design",
                         description="Projeto freelance para design gráfico",
                         evidence="vaga publicada", source_name="teste", source_key="kw-design-1",
@@ -207,22 +215,27 @@ def test_opportunities_filter_keywords_and_freelance():
         with TestClient(app) as client:
             keyword = client.get("/api/opportunities", params={"kind": "hiring", "keywords": "cobrança"}).json()
             titles = {x["title"] for x in keyword if x["company_name"] == "FILTRO FREELA TESTE"}
-            assert titles == {"Freelancer de cobrança", "Analista de cobrança"}
+            assert titles == {"Freelancer de cobrança", "Analista de cobrança",
+                              "Analista de cobrança com autonomia", "Profissional autônomo de cobrança"}
+            autonomy = next(x for x in keyword if x["title"] == "Analista de cobrança com autonomia")
+            assert autonomy["work_mode"] is None
 
             only_freela = client.get("/api/opportunities", params={
                 "kind": "hiring", "keywords": "cobrança", "freelance_only": True
             }).json()
             titles = {x["title"] for x in only_freela if x["company_name"] == "FILTRO FREELA TESTE"}
-            assert titles == {"Freelancer de cobrança"}
+            assert titles == {"Freelancer de cobrança", "Profissional autônomo de cobrança"}
             assert next(x for x in only_freela if x["company_name"] == "FILTRO FREELA TESTE")["work_mode"] == "freelance"
 
             multi = client.get("/api/opportunities", params={
                 "kind": "hiring", "keywords": "cobrança B2B", "freelance_only": True
             }).json()
             titles = {x["title"] for x in multi if x["company_name"] == "FILTRO FREELA TESTE"}
-            assert titles == {"Freelancer de cobrança"}
+            assert titles == {"Freelancer de cobrança", "Profissional autônomo de cobrança"}
     finally:
         with SessionLocal() as db:
-            db.query(Opportunity).filter(Opportunity.source_key.in_(["kw-freela-1", "kw-clt-1", "kw-design-1"])).delete(synchronize_session=False)
+            db.query(Opportunity).filter(Opportunity.source_key.in_([
+                "kw-freela-1", "kw-clt-1", "kw-clt-autonomia-1", "kw-autonomo-1", "kw-design-1",
+            ])).delete(synchronize_session=False)
             db.query(Company).filter_by(id=cid).delete()
             db.commit()
