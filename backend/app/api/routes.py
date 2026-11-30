@@ -22,7 +22,17 @@ from app.services.scoring import score_opportunity
 router = APIRouter(prefix="/api")
 KINDS = ("hiring", "outsourcing", "public_procurement")
 
-FREELANCE_TERMS = ("freelance", "freelancer", "freela", "contractor", "autônom", "autonom")
+FREELANCE_TERMS = ("freelance", "freelancer", "freela", "contractor")
+# ``autônomo`` only identifies a work arrangement when it appears with explicit
+# hiring language.  A stem search for ``autonom`` also matches ordinary phrases
+# such as "autonomia" and "gestão autônoma do tempo", which are common in CLT
+# job descriptions and must not turn those vacancies into freelance work.
+AUTONOMOUS_WORK_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
+    r"\b(?:profissional|trabalhador|prestador(?:a)?|consultor(?:a)?|contrata(?:ção|cao)|trabalho|regime|v[ií]nculo)\s+(?:como\s+)?aut[oô]nom[oa]s?\b",
+    r"\bcomo\s+aut[oô]nom[oa]s?\b",
+    r"\baut[oô]nom[oa]s?\s+(?:pj|freelance|freelancer|sem\s+v[ií]nculo)\b",
+))
+FREELANCE_SQL_TERMS = FREELANCE_TERMS + ("autônom", "autonom")
 
 
 def opportunity_text(o):
@@ -31,7 +41,8 @@ def opportunity_text(o):
 
 def is_freelance_opportunity(o) -> bool:
     text = opportunity_text(o)
-    return any(term in text for term in FREELANCE_TERMS)
+    return (any(term in text for term in FREELANCE_TERMS)
+            or any(pattern.search(text) for pattern in AUTONOMOUS_WORK_PATTERNS))
 
 
 
@@ -127,7 +138,10 @@ def list_opportunities(kind: str | None = None, status: str | None = None, signa
     if freelance_only:
         query = query.filter(Opportunity.kind == "hiring")
         freelance_filters = []
-        for term in FREELANCE_TERMS:
+        # SQL performs a bounded pre-filter; the exact contextual decision is
+        # made below so generic mentions of autonomy are excluded consistently
+        # from the response and the ``work_mode`` label.
+        for term in FREELANCE_SQL_TERMS:
             pattern = f"%{term}%"
             freelance_filters.extend([
                 Opportunity.title.ilike(pattern),
@@ -135,7 +149,10 @@ def list_opportunities(kind: str | None = None, status: str | None = None, signa
                 Opportunity.evidence.ilike(pattern),
             ])
         query = query.filter(or_(*freelance_filters))
-    rows = query.order_by(Opportunity.score.desc(), Opportunity.collected_at.desc()).limit(250).all()
+    row_limit = 1000 if freelance_only else 250
+    rows = query.order_by(Opportunity.score.desc(), Opportunity.collected_at.desc()).limit(row_limit).all()
+    if freelance_only:
+        rows = [row for row in rows if is_freelance_opportunity(row)][:250]
     return [serialize(o) for o in rows]
 
 
