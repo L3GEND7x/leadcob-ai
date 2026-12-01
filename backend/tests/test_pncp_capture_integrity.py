@@ -45,6 +45,28 @@ def test_capped_scan_reports_real_records_and_partial_coverage(monkeypatch):
     assert not result["coverage_complete"]
 
 
+def test_global_page_budget_reads_every_modality_first(monkeypatch):
+    monkeypatch.setattr(pncp, "SCAN_MODALITIES", [4, 6])
+    calls = []
+
+    def handler(request):
+        modality = int(request.url.params["codigoModalidadeContratacao"])
+        page = int(request.url.params["pagina"])
+        calls.append((modality, page))
+        row = {**ROW, "numeroControlePNCP": f"12345678000195-1-{modality:03d}{page:03d}/2026"}
+        return httpx.Response(200, json={"data": [row] * 50,
+                                        "totalRegistros": 150, "totalPaginas": 3})
+
+    monkeypatch.setattr(pncp, "_client", lambda: httpx.Client(
+        transport=httpx.MockTransport(handler)))
+    result = pncp.scan_publications(max_pages=3, page_budget=3, pause=0, now=NOW)
+    assert calls == [(4, 1), (6, 1), (4, 2)]
+    assert result["records_read"] == 150 and result["total_available"] == 300
+    assert result["errors"] == ["modalidade 4: coverage_limited",
+                                "modalidade 6: coverage_limited"]
+    assert not result["coverage_complete"]
+
+
 def test_small_final_page_count_is_not_rounded_up_to_fifty(monkeypatch):
     transport(monkeypatch,{"data":[ROW],"totalRegistros":1,"totalPaginas":1})
     result=pncp.scan_publications(max_pages=1,pause=0,now=NOW)
