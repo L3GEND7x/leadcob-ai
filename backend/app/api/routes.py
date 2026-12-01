@@ -287,7 +287,8 @@ def apply_item(o, item):
 @router.post("/capture/pncp")
 def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$"),
                  only_open: bool = True, include_review: bool = True,
-                 max_pages: int = Query(default=2, ge=1, le=5), days: int = Query(default=7, ge=1, le=30),
+                 max_pages: int = Query(default=2, ge=1, le=60), days: int = Query(default=7, ge=1, le=30),
+                 page_budget: int | None = Query(default=None, ge=6, le=120),
                  db: Session = Depends(get_db)):
     run = CaptureRun(source_name=f"PNCP — {mode}", status="running")
     db.add(run); db.commit(); db.refresh(run)
@@ -295,7 +296,7 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
         if mode == "busca":
             batch = pncp.search_opportunities(only_open=only_open, max_pages=max_pages)
         else:
-            batch = pncp.scan_publications(days=days, max_pages=max_pages)
+            batch = pncp.scan_publications(days=days, max_pages=max_pages, page_budget=page_budget)
     except Exception as exc:  # erro inesperado do coletor
         batch = {"records": [], "pages_read": 0, "errors": [f"{type(exc).__name__}: {str(exc)[:300]}"], "confirmed": 0}
     fallback = False
@@ -303,7 +304,7 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
         # O índice de busca do portal é instável; a API oficial costuma responder.
         first_errors = batch["errors"]
         try:
-            batch = pncp.scan_publications(days=days, max_pages=max_pages)
+            batch = pncp.scan_publications(days=days, max_pages=max_pages, page_budget=page_budget)
         except Exception as exc:
             batch = {"records": [], "pages_read": 0, "errors": [f"{type(exc).__name__}: {str(exc)[:300]}"], "confirmed": 0}
         batch["errors"] = first_errors[:3] + batch["errors"]

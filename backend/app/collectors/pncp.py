@@ -282,12 +282,14 @@ def search_opportunities(terms=None, only_open: bool = True, max_pages: int = 2,
 
 
 def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: float = 0.3,
-                      now: datetime | None = None) -> dict:
+                      now: datetime | None = None, page_budget: int | None = None) -> dict:
     """Contingência: varredura do endpoint documentado por data de publicação.
 
-    Cobertura parcial: cada página tem 50 registros e só `max_pages` páginas por
-    modalidade são lidas (um pregão eletrônico pode ter centenas de páginas em
-    14 dias). O filtro textual é aplicado localmente.
+    Cada página tem 50 registros. ``max_pages`` limita uma modalidade e
+    ``page_budget`` limita a execução inteira. A primeira página de todas as
+    modalidades é lida antes das páginas seguintes, para que uma modalidade
+    volumosa não esconda as demais nem invalide o total publicado informado.
+    O filtro textual é aplicado localmente.
     """
     now = now or datetime.now(timezone.utc)
     end = now.date()
@@ -295,17 +297,66 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
     base = {"dataInicial": start.strftime("%Y%m%d"), "dataFinal": end.strftime("%Y%m%d"),
             "tamanhoPagina": PAGE_SIZE_PUBLICACAO}
     folded = [t.casefold() for t in (terms or DEFAULT_TERMS)]
+    if type(max_pages) is not int or max_pages < 1:
+        raise ValueError("max_pages must be positive")
+    if page_budget is None:
+        page_budget = len(SCAN_MODALITIES) * max_pages
+    if type(page_budget) is not int or page_budget < len(SCAN_MODALITIES):
+        raise ValueError("page_budget must cover the first page of every modality")
     records, seen, errors, pages_read, total_available, records_read = [], set(), [], 0, 0, 0
+
+    def consume(rows):
+        nonlocal records_read
+        records_read += len(rows)
+        for raw in rows:
+            item = normalize_record(raw)
+            text = f"{item['object']} {item['complement']}".casefold()
+            hits = [term for term in folded if term in text]
+            if not hits or item["control"] in seen:
+                continue
+            seen.add(item["control"])
+            item["evidence_level"] = "confirmada_api_oficial"
+            records.append(_finish(item, hits, now))
+
     with _client() as client:
+        states = []
+        # Descobre o volume e lê a página mais recente de todas as modalidades.
         for modality in SCAN_MODALITIES:
-            for page in range(1, max_pages + 1):
+            params = {**base, "codigoModalidadeContratacao": modality, "pagina": 1}
+            try:
+                payload = request_json(client, f"{BASE_URL}/v1/contratacoes/publicacao", params)
+                rows, total = _page(payload, "data", "totalRegistros")
+                page_count = payload.get("totalPaginas") if payload is not None else 0
+                if type(page_count) is not int or page_count < 0 or (rows and not page_count):
+                    raise ValueError("invalid_page_count")
+                if any(not clean(row.get("numeroControlePNCP") or row.get("numeroControlePncp"))
+                       or not clean(row.get("objetoCompra") or row.get("objeto") or row.get("descricao"))
+                       or not isinstance(row.get("orgaoEntidade") or {}, dict)
+                       or not isinstance(row.get("unidadeOrgao") or {}, dict) for row in rows):
+                    raise ValueError("invalid_publication_record")
+            except (PNCPUnavailable, httpx.HTTPStatusError, ValueError) as exc:
+                errors.append(f"modalidade {modality} p.1: {exc}")
+                states.append({"modality": modality, "next_page": 2, "page_count": 0, "failed": True})
+                continue
+            pages_read += 1
+            total_available += total
+            consume(rows)
+            states.append({"modality": modality, "next_page": 2, "page_count": page_count,
+                           "failed": False})
+            time.sleep(pause)
+
+        # Continua em rodadas para uma modalidade não consumir sozinha o teto.
+        while pages_read < page_budget:
+            progressed = False
+            for state in states:
+                page = state["next_page"]
+                if (state["failed"] or page > state["page_count"] or page > max_pages
+                        or pages_read >= page_budget):
+                    continue
+                modality = state["modality"]
                 params = {**base, "codigoModalidadeContratacao": modality, "pagina": page}
                 try:
                     payload = request_json(client, f"{BASE_URL}/v1/contratacoes/publicacao", params)
-                except (PNCPUnavailable, httpx.HTTPStatusError) as exc:
-                    errors.append(f"modalidade {modality} p.{page}: {exc}")
-                    break
-                try:
                     rows, total = _page(payload, "data", "totalRegistros")
                     page_count = payload.get("totalPaginas") if payload is not None else 0
                     if type(page_count) is not int or page_count < 0 or (rows and not page_count):
@@ -315,30 +366,26 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
                            or not isinstance(row.get("orgaoEntidade") or {}, dict)
                            or not isinstance(row.get("unidadeOrgao") or {}, dict) for row in rows):
                         raise ValueError("invalid_publication_record")
-                except ValueError as exc:
+                except (PNCPUnavailable, httpx.HTTPStatusError, ValueError) as exc:
                     errors.append(f"modalidade {modality} p.{page}: {exc}")
-                    break
+                    state["failed"] = True
+                    continue
                 pages_read += 1
-                records_read += len(rows)
-                if page == 1:
-                    total_available += total
-                for raw in rows:
-                    if not isinstance(raw, dict):
-                        continue
-                    item = normalize_record(raw)
-                    text = f"{item['object']} {item['complement']}".casefold()
-                    hits = [t for t in folded if t in text]
-                    if not hits or item["control"] in seen:
-                        continue
-                    seen.add(item["control"])
-                    item["evidence_level"] = "confirmada_api_oficial"
-                    records.append(_finish(item, hits, now))
+                consume(rows)
+                state["next_page"] = page + 1
+                state["page_count"] = page_count
+                progressed = True
                 time.sleep(pause)
-                if page >= page_count and page * PAGE_SIZE_PUBLICACAO >= total:
-                    break
-                if len(rows) < PAGE_SIZE_PUBLICACAO or page == max_pages:
-                    errors.append(f"modalidade {modality}: coverage_limited")
-                    break
+                if len(rows) < PAGE_SIZE_PUBLICACAO and page < page_count:
+                    errors.append(f"modalidade {modality} p.{page}: incomplete_page")
+                    state["failed"] = True
+            if not progressed:
+                break
+
+        for state in states:
+            if (not state["failed"] and state["next_page"] <= state["page_count"]
+                    and (state["next_page"] > max_pages or pages_read >= page_budget)):
+                errors.append(f"modalidade {state['modality']}: coverage_limited")
     return {"mode": "varredura", "records": records, "pages_read": pages_read, "confirmed": len(records),
             "errors": errors, "date_from": start.isoformat(), "date_to": end.isoformat(),
             "records_read": records_read, "total_available": total_available,
