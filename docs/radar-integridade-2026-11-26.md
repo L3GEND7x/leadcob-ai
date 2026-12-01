@@ -8,4 +8,15 @@ Diagnóstico sem gravação: `python -m app.jobs.capture_pncp --probe --days 1 -
 
 Proposta operacional, ainda não ativada: reutilizar leadcob-pncp, fixar SHA aprovado com CI verde, usar `python -m app.jobs.capture_pncp --days 2 --max-pages 5`, cron `15 12 * * *` (08h15 Manaus), restart NEVER, uma réplica e conexão privada existente. Até 30 páginas iniciais (6 modalidades × 5), até quatro tentativas por requisição. Falhas e cobertura parcial precisam revisão; não ampliar páginas para esconder status parcial. Homologar primeira execução e a próxima ocorrência agendada, com CaptureRun, horários, volume e amostra de fontes.
 
+Em 30/11/2026, após autorização do proprietário, o cron foi ativado no SHA
+`f61ad82176239bd25b309be246173b2c10dc81a7`. A primeira execução real (#11)
+leu 848 de 1.937 publicações em 19 páginas e terminou `partial`: três modalidades
+atingiram o limite de cinco páginas. O Railway expôs corretamente o código 2
+como `CRASHED`; não houve oportunidade nova nem alegação de cobertura integral.
+A correção posterior troca o limite isolado por modalidade por orçamento global
+de 60 páginas, preserva o status parcial quando o orçamento não basta e sempre
+lê primeiro a página mais recente das seis modalidades. O teto corresponde ao
+dimensionamento autorizado de até dez minutos por execução; não libera cargas
+nacionais de CNPJ nem qualquer API paga.
+
 Nenhum cron, gasto novo ou escrita produtiva foi ativado. Testes locais: compileall e 421 testes aprovados, incluindo 21 regressões de captura/job. O ensaio remoto --probe é diagnóstico, não homologação do job produtivo.
