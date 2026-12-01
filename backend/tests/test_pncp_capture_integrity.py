@@ -67,6 +67,38 @@ def test_global_page_budget_reads_every_modality_first(monkeypatch):
     assert not result["coverage_complete"]
 
 
+def test_time_budget_stops_scan_and_reports_partial_coverage(monkeypatch):
+    monkeypatch.setattr(pncp, "SCAN_MODALITIES", [4, 6])
+    monkeypatch.setattr(pncp, "_client", lambda: httpx.Client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(500))))
+    calls = []
+
+    def request(_client, _url, params=None, **_):
+        calls.append((params["codigoModalidadeContratacao"], params["pagina"]))
+        if len(calls) == 2:
+            raise pncp.PNCPTimeBudgetExceeded("time_budget_exceeded")
+        return {"data": [ROW], "totalRegistros": 2, "totalPaginas": 2}
+
+    monkeypatch.setattr(pncp, "request_json", request)
+    result = pncp.scan_publications(max_pages=2, page_budget=4, time_budget_seconds=1,
+                                    pause=0, now=NOW)
+    assert calls == [(4, 1), (6, 1)]
+    assert result["pages_read"] == 1
+    assert result["time_budget_exhausted"] is True
+    assert result["errors"] == ["coleta: time_budget_exceeded"]
+    assert not result["coverage_complete"]
+
+
+def test_request_retry_respects_total_deadline(monkeypatch):
+    clock = iter([0.0, 0.9])
+    monkeypatch.setattr(pncp.time, "monotonic", lambda: next(clock))
+    request = httpx.Request("GET", "https://pncp.gov.br/x")
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda _: (_ for _ in ()).throw(httpx.RemoteProtocolError("down", request=request))))
+    with client, pytest.raises(pncp.PNCPTimeBudgetExceeded):
+        pncp.request_json(client, "https://pncp.gov.br/x", attempts=4, pause=0.2, deadline=1.0)
+
+
 def test_small_final_page_count_is_not_rounded_up_to_fifty(monkeypatch):
     transport(monkeypatch,{"data":[ROW],"totalRegistros":1,"totalPaginas":1})
     result=pncp.scan_publications(max_pages=1,pause=0,now=NOW)

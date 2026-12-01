@@ -19,4 +19,21 @@ lê primeiro a página mais recente das seis modalidades. O teto corresponde ao
 dimensionamento autorizado de até dez minutos por execução; não libera cargas
 nacionais de CNPJ nem qualquer API paga.
 
-Nenhum cron, gasto novo ou escrita produtiva foi ativado. Testes locais: compileall e 421 testes aprovados, incluindo 21 regressões de captura/job. O ensaio remoto --probe é diagnóstico, não homologação do job produtivo.
+Em 01/12/2026, a ocorrência agendada iniciou às 08h20 de Manaus e ainda estava
+ativa quando o deploy aprovado a encerrou às 08h33. A execução manual seguinte,
+já com o orçamento global de páginas, também ultrapassou a janela estimada sem
+emitir resultado intermediário. O diagnóstico mostrou que quatro tentativas de
+30 segundos e os respectivos backoffs podiam exceder o dimensionamento mesmo
+com o teto de páginas.
+
+A correção seguinte adiciona orçamento total de 540 segundos. O tempo restante
+limita cada requisição e impede nova retentativa quando o backoff ultrapassaria
+o prazo. O resultado permanece `partial` e não zero em caso de esgotamento. Uma
+captura ativa bloqueia sobreposição com HTTP 409; registro `running` mais antigo
+que o orçamento acrescido de dois minutos é encerrado como falha antes de um
+novo ciclo. O limite deixa um minuto da janela de dez minutos para inicialização,
+persistência e encerramento do contêiner.
+
+O cron ativado continua em `15 12 * * *` (08h15 de Manaus). Não houve API paga,
+mensagem comercial ou carga nacional de CNPJ. O ensaio remoto `--probe` continua
+sendo diagnóstico, não homologação do job produtivo.
