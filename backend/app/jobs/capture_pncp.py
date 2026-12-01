@@ -9,14 +9,17 @@ from app.db.database import SessionLocal, check_schema_revision
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--days', type=int, default=2)
-    parser.add_argument('--max-pages', type=int, default=5)
+    parser.add_argument('--max-pages', type=int, default=60)
+    parser.add_argument('--page-budget', type=int, default=60)
     parser.add_argument('--probe', action='store_true', help='Read PNCP only; no database access or writes')
     args = parser.parse_args(argv)
-    if not 1 <= args.days <= 30 or not 1 <= args.max_pages <= 5:
-        parser.error('days must be 1..30 and max-pages must be 1..5')
+    if (not 1 <= args.days <= 30 or not 1 <= args.max_pages <= 60
+            or not 6 <= args.page_budget <= 120):
+        parser.error('days must be 1..30, max-pages 1..60 and page-budget 6..120')
     if args.probe:
         from app.collectors.pncp import scan_publications
-        result = scan_publications(days=args.days, max_pages=args.max_pages)
+        result = scan_publications(days=args.days, max_pages=args.max_pages,
+                                   page_budget=args.page_budget)
         print(json.dumps({key: result[key] for key in (
             'pages_read', 'records_read', 'total_available', 'coverage_complete', 'date_from', 'date_to'
         )} | {'database_written': False, 'errors_count': len(result['errors'])}), flush=True)
@@ -27,7 +30,7 @@ def main(argv=None):
     with SessionLocal() as db:
         result = capture_pncp(
             mode="varredura", only_open=True, include_review=True,
-            max_pages=args.max_pages, days=args.days, db=db,
+            max_pages=args.max_pages, days=args.days, page_budget=args.page_budget, db=db,
         )
     print(json.dumps({key: result[key] for key in (
         "run_id", "status", "pages_read", "created", "updated", "proven",
