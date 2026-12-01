@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Radar: limita a varredura do PNCP também por duração total (nove minutos por padrão), encerra retentativas dentro desse teto, impede uma segunda captura enquanto outra está ativa e fecha registros antigos deixados como `running` por interrupção do contêiner.
+
 - Radar: a varredura diária do PNCP passa a usar orçamento global auditável de até 60 páginas, lendo primeiro todas as modalidades e avançando em rodadas; a execução continua parcial e falha visivelmente quando o volume excede o orçamento ou uma fonte não responde.
 
 - Radar: o filtro `Somente freelance` deixa de classificar vagas CLT que apenas exigem autonomia ou gestão autônoma; trabalho autônomo só é reconhecido quando o anúncio usa contexto explícito de contratação, regime ou prestação profissional.

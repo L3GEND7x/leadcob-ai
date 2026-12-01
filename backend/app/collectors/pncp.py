@@ -59,6 +59,10 @@ class PNCPUnavailable(RuntimeError):
     """A API não respondeu após todas as retentativas."""
 
 
+class PNCPTimeBudgetExceeded(PNCPUnavailable):
+    """A coleta atingiu o limite total de duração configurado."""
+
+
 def clean(value) -> str:
     if value is None:
         return ""
@@ -84,12 +88,19 @@ def split_control(control: str):
     return m.group(1), m.group(3), str(int(m.group(2)))
 
 
-def request_json(client: httpx.Client, url: str, params=None, attempts: int = 4, pause: float = 2.0):
+def request_json(client: httpx.Client, url: str, params=None, attempts: int = 4, pause: float = 2.0,
+                 deadline: float | None = None):
     """GET com retentativa/backoff. Devolve None para 204/404."""
     last = None
     for i in range(attempts):
+        remaining = deadline - time.monotonic() if deadline is not None else None
+        if remaining is not None and remaining <= 0:
+            raise PNCPTimeBudgetExceeded("time_budget_exceeded")
         try:
-            r = client.get(url, params=params)
+            if remaining is None:
+                r = client.get(url, params=params)
+            else:
+                r = client.get(url, params=params, timeout=min(30.0, remaining))
             if r.status_code in (204, 404):
                 return None
             if r.status_code == 429 or r.status_code >= 500:
@@ -103,7 +114,10 @@ def request_json(client: httpx.Client, url: str, params=None, attempts: int = 4,
         except (httpx.TransportError, ValueError) as exc:
             last = exc
         if i < attempts - 1:
-            time.sleep(pause * (2 ** i))
+            wait = pause * (2 ** i)
+            if deadline is not None and deadline - time.monotonic() <= wait:
+                raise PNCPTimeBudgetExceeded("time_budget_exceeded") from last
+            time.sleep(wait)
     raise PNCPUnavailable(f"{type(last).__name__}: {str(last)[:200]}")
 
 
@@ -282,7 +296,8 @@ def search_opportunities(terms=None, only_open: bool = True, max_pages: int = 2,
 
 
 def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: float = 0.3,
-                      now: datetime | None = None, page_budget: int | None = None) -> dict:
+                      now: datetime | None = None, page_budget: int | None = None,
+                      time_budget_seconds: float | None = None) -> dict:
     """Contingência: varredura do endpoint documentado por data de publicação.
 
     Cada página tem 50 registros. ``max_pages`` limita uma modalidade e
@@ -303,6 +318,13 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
         page_budget = len(SCAN_MODALITIES) * max_pages
     if type(page_budget) is not int or page_budget < len(SCAN_MODALITIES):
         raise ValueError("page_budget must cover the first page of every modality")
+    if time_budget_seconds is not None and (not isinstance(time_budget_seconds, (int, float))
+                                             or isinstance(time_budget_seconds, bool)
+                                             or time_budget_seconds <= 0):
+        raise ValueError("time_budget_seconds must be positive")
+    started = time.monotonic()
+    deadline = started + time_budget_seconds if time_budget_seconds is not None else None
+    budget_exhausted = False
     records, seen, errors, pages_read, total_available, records_read = [], set(), [], 0, 0, 0
 
     def consume(rows):
@@ -324,7 +346,8 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
         for modality in SCAN_MODALITIES:
             params = {**base, "codigoModalidadeContratacao": modality, "pagina": 1}
             try:
-                payload = request_json(client, f"{BASE_URL}/v1/contratacoes/publicacao", params)
+                payload = request_json(client, f"{BASE_URL}/v1/contratacoes/publicacao", params,
+                                       deadline=deadline)
                 rows, total = _page(payload, "data", "totalRegistros")
                 page_count = payload.get("totalPaginas") if payload is not None else 0
                 if type(page_count) is not int or page_count < 0 or (rows and not page_count):
@@ -334,6 +357,10 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
                        or not isinstance(row.get("orgaoEntidade") or {}, dict)
                        or not isinstance(row.get("unidadeOrgao") or {}, dict) for row in rows):
                     raise ValueError("invalid_publication_record")
+            except PNCPTimeBudgetExceeded:
+                errors.append("coleta: time_budget_exceeded")
+                budget_exhausted = True
+                break
             except (PNCPUnavailable, httpx.HTTPStatusError, ValueError) as exc:
                 errors.append(f"modalidade {modality} p.1: {exc}")
                 states.append({"modality": modality, "next_page": 2, "page_count": 0, "failed": True})
@@ -346,7 +373,7 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
             time.sleep(pause)
 
         # Continua em rodadas para uma modalidade não consumir sozinha o teto.
-        while pages_read < page_budget:
+        while pages_read < page_budget and not budget_exhausted:
             progressed = False
             for state in states:
                 page = state["next_page"]
@@ -356,7 +383,8 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
                 modality = state["modality"]
                 params = {**base, "codigoModalidadeContratacao": modality, "pagina": page}
                 try:
-                    payload = request_json(client, f"{BASE_URL}/v1/contratacoes/publicacao", params)
+                    payload = request_json(client, f"{BASE_URL}/v1/contratacoes/publicacao", params,
+                                           deadline=deadline)
                     rows, total = _page(payload, "data", "totalRegistros")
                     page_count = payload.get("totalPaginas") if payload is not None else 0
                     if type(page_count) is not int or page_count < 0 or (rows and not page_count):
@@ -366,6 +394,10 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
                            or not isinstance(row.get("orgaoEntidade") or {}, dict)
                            or not isinstance(row.get("unidadeOrgao") or {}, dict) for row in rows):
                         raise ValueError("invalid_publication_record")
+                except PNCPTimeBudgetExceeded:
+                    errors.append("coleta: time_budget_exceeded")
+                    budget_exhausted = True
+                    break
                 except (PNCPUnavailable, httpx.HTTPStatusError, ValueError) as exc:
                     errors.append(f"modalidade {modality} p.{page}: {exc}")
                     state["failed"] = True
@@ -379,16 +411,19 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
                 if len(rows) < PAGE_SIZE_PUBLICACAO and page < page_count:
                     errors.append(f"modalidade {modality} p.{page}: incomplete_page")
                     state["failed"] = True
-            if not progressed:
+            if not progressed or budget_exhausted:
                 break
 
         for state in states:
             if (not state["failed"] and state["next_page"] <= state["page_count"]
                     and (state["next_page"] > max_pages or pages_read >= page_budget)):
                 errors.append(f"modalidade {state['modality']}: coverage_limited")
+    elapsed_seconds = round(time.monotonic() - started, 3)
     return {"mode": "varredura", "records": records, "pages_read": pages_read, "confirmed": len(records),
             "errors": errors, "date_from": start.isoformat(), "date_to": end.isoformat(),
             "records_read": records_read, "total_available": total_available,
+            "elapsed_seconds": elapsed_seconds, "time_budget_seconds": time_budget_seconds,
+            "time_budget_exhausted": budget_exhausted,
             "coverage_complete": not errors,
             "coverage_note": f"{records_read} de {total_available} registros publicados nas modalidades consultadas foram lidos; não representa cobertura integral do PNCP."}
 
@@ -399,4 +434,5 @@ def fetch_opportunities(days=7, max_pages=2, terms=None):
 
 
 __all__ = ["search_opportunities", "scan_publications", "fetch_opportunities", "normalize_record",
-           "normalize_search_item", "merge_official", "split_control", "parse_dt", "PNCPUnavailable"]
+           "normalize_search_item", "merge_official", "split_control", "parse_dt", "PNCPUnavailable",
+           "PNCPTimeBudgetExceeded"]

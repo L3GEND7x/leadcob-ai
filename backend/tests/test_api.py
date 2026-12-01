@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
@@ -61,6 +61,40 @@ def test_capture_total_failure_returns_502(monkeypatch):
     with TestClient(app) as c:
         assert c.post("/api/capture/pncp").status_code == 502
         assert c.get("/api/capture/runs").json()[0]["status"] == "failed"
+
+
+def test_capture_rejects_overlap(monkeypatch):
+    from app.db.database import SessionLocal
+    from app.db.models import CaptureRun
+
+    db = SessionLocal()
+    active = CaptureRun(source_name="PNCP — varredura", status="running",
+                        started_at=datetime.now(timezone.utc))
+    db.add(active); db.commit(); active_id = active.id; db.close()
+    try:
+        with TestClient(app) as c:
+            response = c.post("/api/capture/pncp", params={"time_budget_seconds": 30})
+            assert response.status_code == 409
+    finally:
+        db = SessionLocal(); row = db.get(CaptureRun, active_id); row.status = "failed"; db.commit(); db.close()
+
+
+def test_capture_closes_interrupted_stale_run(monkeypatch):
+    from app.db.database import SessionLocal
+    from app.db.models import CaptureRun
+
+    monkeypatch.setattr(pncp, "search_opportunities", fake_batch)
+    db = SessionLocal()
+    stale = CaptureRun(source_name="PNCP — varredura", status="running",
+                       started_at=datetime.now(timezone.utc) - timedelta(minutes=20))
+    db.add(stale); db.commit(); stale_id = stale.id; db.close()
+    with TestClient(app) as c:
+        response = c.post("/api/capture/pncp", params={"time_budget_seconds": 30})
+        assert response.status_code == 200
+    db = SessionLocal(); stale = db.get(CaptureRun, stale_id)
+    assert stale.status == "failed" and stale.finished_at is not None
+    assert "interrompida" in stale.message
+    db.close()
 
 
 def test_record_reclassified_as_discard_leaves_dashboard(monkeypatch):

@@ -2,7 +2,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
@@ -289,14 +289,30 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
                  only_open: bool = True, include_review: bool = True,
                  max_pages: int = Query(default=2, ge=1, le=60), days: int = Query(default=7, ge=1, le=30),
                  page_budget: int | None = Query(default=None, ge=6, le=120),
+                 time_budget_seconds: int = Query(default=540, ge=30, le=900),
                  db: Session = Depends(get_db)):
+    now_utc = datetime.now(timezone.utc)
+    stale_before = now_utc - timedelta(seconds=time_budget_seconds + 120)
+    active = db.query(CaptureRun).filter(
+        CaptureRun.status == "running", CaptureRun.started_at >= stale_before).first()
+    if active:
+        raise HTTPException(status_code=409, detail="Já existe uma captura PNCP em execução.")
+    stale_runs = db.query(CaptureRun).filter(
+        CaptureRun.status == "running", CaptureRun.started_at < stale_before).all()
+    for stale in stale_runs:
+        stale.status = "failed"
+        stale.finished_at = now_utc
+        stale.message = "Execução interrompida sem estado final; encerrada antes de iniciar nova captura."
+    if stale_runs:
+        db.commit()
     run = CaptureRun(source_name=f"PNCP — {mode}", status="running")
     db.add(run); db.commit(); db.refresh(run)
     try:
         if mode == "busca":
             batch = pncp.search_opportunities(only_open=only_open, max_pages=max_pages)
         else:
-            batch = pncp.scan_publications(days=days, max_pages=max_pages, page_budget=page_budget)
+            batch = pncp.scan_publications(days=days, max_pages=max_pages, page_budget=page_budget,
+                                           time_budget_seconds=time_budget_seconds)
     except Exception as exc:  # erro inesperado do coletor
         batch = {"records": [], "pages_read": 0, "errors": [f"{type(exc).__name__}: {str(exc)[:300]}"], "confirmed": 0}
     fallback = False
@@ -304,7 +320,8 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
         # O índice de busca do portal é instável; a API oficial costuma responder.
         first_errors = batch["errors"]
         try:
-            batch = pncp.scan_publications(days=days, max_pages=max_pages, page_budget=page_budget)
+            batch = pncp.scan_publications(days=days, max_pages=max_pages, page_budget=page_budget,
+                                           time_budget_seconds=time_budget_seconds)
         except Exception as exc:
             batch = {"records": [], "pages_read": 0, "errors": [f"{type(exc).__name__}: {str(exc)[:300]}"], "confirmed": 0}
         batch["errors"] = first_errors[:3] + batch["errors"]
@@ -349,6 +366,8 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
     run.records_seen = len(batch["records"]); run.records_created = created; run.records_skipped = discarded
     notes = [f"modo {mode}", f"páginas lidas: {batch['pages_read']}", f"confirmados na API oficial: {batch.get('confirmed', 0)}",
              f"atualizados: {updated}", f"descartados por aderência: {discarded}"]
+    if batch.get("elapsed_seconds") is not None:
+        notes.append(f"duração: {batch['elapsed_seconds']}s de {time_budget_seconds}s")
     if batch.get("coverage_note"):
         notes.append(batch["coverage_note"])
     if batch["errors"]:
@@ -359,6 +378,8 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
     return {"run_id": run.id, "status": run.status, "source": "PNCP", "mode": mode, "pages_read": batch["pages_read"],
             "found": len(batch["records"]), "confirmed": batch.get("confirmed", 0), "created": created, "updated": updated,
             "discarded": discarded, "proven": proven, "to_confirm": len(stored) - proven,
+            "elapsed_seconds": batch.get("elapsed_seconds"),
+            "time_budget_exhausted": batch.get("time_budget_exhausted", False),
             "discarded_samples": discarded_samples, "errors": batch["errors"][:10], "message": run.message, "fallback": fallback,
             "duplicates_skipped": updated}  # compatibilidade com o frontend v0.2
 
