@@ -89,6 +89,31 @@ def test_time_budget_stops_scan_and_reports_partial_coverage(monkeypatch):
     assert not result["coverage_complete"]
 
 
+def test_time_budget_stops_search_and_preserves_discovered_indications(monkeypatch):
+    calls = []
+
+    def request(_client, url, params=None, **_):
+        calls.append((url, params))
+        if len(calls) == 2:
+            raise pncp.PNCPTimeBudgetExceeded("time_budget_exceeded")
+        return {"items": [{"numero_controle_pncp": ROW["numeroControlePNCP"],
+                            "orgao_cnpj": "12345678000195", "ano": "2026",
+                            "numero_sequencial": "1", "description": "serviços de cobrança"}],
+                "total": 1}
+
+    monkeypatch.setattr(pncp, "_client", lambda: httpx.Client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(500))))
+    monkeypatch.setattr(pncp, "request_json", request)
+    result = pncp.search_opportunities(terms=["cobrança", "dívida ativa"], max_pages=1,
+                                       time_budget_seconds=1, pause=0, now=NOW)
+    assert result["pages_read"] == 1
+    assert len(result["records"]) == 1
+    assert result["records"][0]["evidence_level"] == "indicio_busca"
+    assert result["time_budget_exhausted"] is True
+    assert result["errors"] == ["coleta: time_budget_exceeded"]
+    assert not result["coverage_complete"]
+
+
 def test_request_retry_respects_total_deadline(monkeypatch):
     clock = iter([0.0, 0.9])
     monkeypatch.setattr(pncp.time, "monotonic", lambda: next(clock))

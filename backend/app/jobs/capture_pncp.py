@@ -8,8 +8,9 @@ from app.db.database import SessionLocal, check_schema_revision
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--mode', choices=('busca', 'varredura'), default='busca')
     parser.add_argument('--days', type=int, default=2)
-    parser.add_argument('--max-pages', type=int, default=60)
+    parser.add_argument('--max-pages', type=int, default=2)
     parser.add_argument('--page-budget', type=int, default=60)
     parser.add_argument('--time-budget-seconds', type=int, default=540)
     parser.add_argument('--probe', action='store_true', help='Read PNCP only; no database access or writes')
@@ -32,7 +33,7 @@ def main(argv=None):
     check_schema_revision()
     with SessionLocal() as db:
         result = capture_pncp(
-            mode="varredura", only_open=True, include_review=True,
+            mode=args.mode, only_open=True, include_review=True,
             max_pages=args.max_pages, days=args.days, page_budget=args.page_budget,
             time_budget_seconds=args.time_budget_seconds, db=db,
         )

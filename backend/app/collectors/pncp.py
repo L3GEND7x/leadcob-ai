@@ -225,22 +225,36 @@ def _finish(item: dict, matched: list[str], now: datetime) -> dict:
 
 
 def search_opportunities(terms=None, only_open: bool = True, max_pages: int = 2, confirm: bool = True,
-                         pause: float = 1.2, now: datetime | None = None) -> dict:
+                         pause: float = 1.2, now: datetime | None = None,
+                         time_budget_seconds: float | None = None) -> dict:
     """Descoberta nacional pelo índice de busca + confirmação na API oficial."""
     now = now or datetime.now(timezone.utc)
     terms = terms or DEFAULT_TERMS
+    if time_budget_seconds is not None and (not isinstance(time_budget_seconds, (int, float))
+                                             or isinstance(time_budget_seconds, bool)
+                                             or time_budget_seconds <= 0):
+        raise ValueError("time_budget_seconds must be positive")
+    started = time.monotonic()
+    deadline = started + time_budget_seconds if time_budget_seconds is not None else None
     found: dict[str, dict] = {}
     matched: dict[str, list[str]] = {}
     errors: list[str] = []
     pages_read = 0
+    budget_exhausted = False
     with _client() as client:
         for term in terms:
+            if budget_exhausted:
+                break
             for page in range(1, max_pages + 1):
                 params = {"q": f'"{term}"', "tipos_documento": "edital", "ordenacao": "-data",
                           "pagina": page, "tam_pagina": PAGE_SIZE_SEARCH,
                           "status": "recebendo_proposta" if only_open else "todos"}
                 try:
-                    payload = request_json(client, SEARCH_URL, params)
+                    payload = request_json(client, SEARCH_URL, params, deadline=deadline)
+                except PNCPTimeBudgetExceeded:
+                    errors.append("coleta: time_budget_exceeded")
+                    budget_exhausted = True
+                    break
                 except (PNCPUnavailable, httpx.HTTPStatusError) as exc:
                     errors.append(f"busca '{term}' p.{page}: {exc}")
                     break
@@ -272,10 +286,15 @@ def search_opportunities(terms=None, only_open: bool = True, max_pages: int = 2,
         for key, item in found.items():
             # Só confirma o que tem chance de ser aderente: economiza chamadas.
             pre = classify(item, now=now)
-            if confirm and pre["relevance"] != "descartar" and item["cnpj"] and item["year"] and item["sequential"]:
+            if (not budget_exhausted and confirm and pre["relevance"] != "descartar"
+                    and item["cnpj"] and item["year"] and item["sequential"]):
                 url = f"{BASE_URL}/v1/orgaos/{item['cnpj']}/compras/{item['year']}/{item['sequential']}"
                 try:
-                    official = request_json(client, url)
+                    official = request_json(client, url, deadline=deadline)
+                except PNCPTimeBudgetExceeded:
+                    official = None
+                    errors.append("coleta: time_budget_exceeded")
+                    budget_exhausted = True
                 except (PNCPUnavailable, httpx.HTTPStatusError) as exc:
                     official = None
                     errors.append(f"confirmação {item['control']}: {exc}")
@@ -291,8 +310,11 @@ def search_opportunities(terms=None, only_open: bool = True, max_pages: int = 2,
                 time.sleep(pause)
             item.setdefault("evidence_level", "indicio_busca")
             records.append(_finish(item, matched[key], now))
+    elapsed_seconds = round(time.monotonic() - started, 3)
     return {"mode": "busca", "records": records, "pages_read": pages_read, "confirmed": confirmed,
-            "errors": errors, "terms": terms, "only_open": only_open}
+            "errors": errors, "terms": terms, "only_open": only_open,
+            "elapsed_seconds": elapsed_seconds, "time_budget_seconds": time_budget_seconds,
+            "time_budget_exhausted": budget_exhausted, "coverage_complete": not errors}
 
 
 def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: float = 0.3,
