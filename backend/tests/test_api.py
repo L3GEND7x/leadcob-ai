@@ -202,6 +202,29 @@ def test_pncp_falls_back_to_official_api_when_search_is_down(monkeypatch):
         assert r["fallback"] is True and r["created"] == 1 and "contingência" in r["mode"]
 
 
+def test_pncp_fallback_uses_only_remaining_time_budget(monkeypatch):
+    import app.api.routes as routes
+
+    clock = iter([100.0, 125.0])
+    monkeypatch.setattr(routes, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(pncp, "search_opportunities", lambda **_: {
+        "records": [], "pages_read": 0, "confirmed": 0,
+        "errors": ["busca: RemoteProtocolError"],
+    })
+
+    def scan(**kwargs):
+        assert kwargs["time_budget_seconds"] == 5.0
+        return {"records": [rec("88888888000188-1-000001/2026",
+                                "serviços de cobrança extrajudicial")],
+                "pages_read": 6, "confirmed": 1, "errors": []}
+
+    monkeypatch.setattr(pncp, "scan_publications", scan)
+    with TestClient(app) as c:
+        response = c.post("/api/capture/pncp", params={"time_budget_seconds": 30})
+        assert response.status_code == 200
+        assert response.json()["fallback"] is True
+
+
 def test_agents_error_returns_reason(monkeypatch):
     import app.api.routes as routes
     def boom(db, o):

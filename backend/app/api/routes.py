@@ -3,6 +3,7 @@ import json
 import re
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
+from time import monotonic
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
@@ -307,21 +308,26 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
         db.commit()
     run = CaptureRun(source_name=f"PNCP — {mode}", status="running")
     db.add(run); db.commit(); db.refresh(run)
+    collection_started = monotonic()
     try:
         if mode == "busca":
-            batch = pncp.search_opportunities(only_open=only_open, max_pages=max_pages)
+            batch = pncp.search_opportunities(only_open=only_open, max_pages=max_pages,
+                                              time_budget_seconds=time_budget_seconds)
         else:
             batch = pncp.scan_publications(days=days, max_pages=max_pages, page_budget=page_budget,
                                            time_budget_seconds=time_budget_seconds)
     except Exception as exc:  # erro inesperado do coletor
         batch = {"records": [], "pages_read": 0, "errors": [f"{type(exc).__name__}: {str(exc)[:300]}"], "confirmed": 0}
     fallback = False
-    if mode == "busca" and batch["pages_read"] == 0:
+    elapsed = monotonic() - collection_started
+    remaining_budget = max(0.0, time_budget_seconds - elapsed)
+    if (mode == "busca" and batch["pages_read"] == 0
+            and not batch.get("time_budget_exhausted") and remaining_budget >= 1):
         # O índice de busca do portal é instável; a API oficial costuma responder.
         first_errors = batch["errors"]
         try:
             batch = pncp.scan_publications(days=days, max_pages=max_pages, page_budget=page_budget,
-                                           time_budget_seconds=time_budget_seconds)
+                                           time_budget_seconds=remaining_budget)
         except Exception as exc:
             batch = {"records": [], "pages_read": 0, "errors": [f"{type(exc).__name__}: {str(exc)[:300]}"], "confirmed": 0}
         batch["errors"] = first_errors[:3] + batch["errors"]

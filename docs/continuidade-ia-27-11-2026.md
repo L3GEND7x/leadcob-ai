@@ -161,3 +161,15 @@ Piloto autorizado pelo proprietário: cinco CNPJs (Ágil, A M Consultoria, Albat
   explícito de contratação, regime ou prestação profissional e adiciona
   regressão para os dois cenários. Sem alteração de dados ou de produção.
 
+## Continuidade do Radar em 02/12/2026
+
+- Produção e o cron PNCP estão na revisão `3c0881822349f370bf76e7d9f84774bea33d0a5d`.
+  Os workflows do merge estão verdes e o serviço web está em `SUCCESS`.
+- O cron autorizado (`15 12 * * *`, 08h15 de Manaus) disparou em 02/12, criou a
+  15ª execução e encerrou como `CRASHED` após atingir a janela operacional; a
+  tabela de oportunidades permaneceu com 16 registros. Isso não homologa o Radar.
+- A branch `codex/radar-search-budget-235` troca a rotina agendada para a busca
+  textual nacional, mantém o teto total de nove minutos e reserva a varredura
+  ampla somente como contingência dentro do tempo restante. Não mascara execução
+  parcial como sucesso e não altera mensagens, APIs pagas ou carga empresarial.
+
