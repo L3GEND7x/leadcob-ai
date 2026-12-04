@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Operação: o healthcheck público informa o estado e as contagens da última execução do Radar, com códigos de diagnóstico de lista fechada; mensagens brutas, CNPJs, contatos, termos e URLs não são publicados.
+
 - Radar: a rotina diária passa a priorizar a busca textual nacional do PNCP, limitada a duas páginas por termo e ao mesmo teto total de nove minutos; a varredura ampla permanece como contingência quando a busca não lê nenhuma página, usando apenas o tempo ainda disponível.
 
 - Radar: limita a varredura do PNCP também por duração total (nove minutos por padrão), encerra retentativas dentro desse teto, impede uma segunda captura enquanto outra está ativa e fecha registros antigos deixados como `running` por interrupção do contêiner.

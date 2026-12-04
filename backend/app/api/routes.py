@@ -51,6 +51,49 @@ def iso(value):
     return value.isoformat() if value else None
 
 
+def radar_diagnostic_codes(status: str, message: str | None) -> list[str]:
+    """Classifica a última coleta sem publicar a mensagem operacional bruta."""
+    text = (message or "").casefold()
+    codes = []
+    signatures = (
+        ("time_budget_exceeded", ("time_budget_exceeded",)),
+        ("coverage_limited", ("coverage_limited",)),
+        ("rate_limited", ("http 429", "status code 429", "status_code=429")),
+        ("upstream_server_error", tuple(f"http {code}" for code in range(500, 600))),
+        ("transport_error", (
+            "transporterror", "remoteprotocolerror", "connecterror", "connecttimeout",
+            "readtimeout", "writetimeout", "pooltimeout", "networkerror",
+        )),
+        ("invalid_response", (
+            "invalid_page_shape", "invalid_page_total", "invalid_page_record",
+            "incomplete_page", "invalid_official_record", "jsondecodeerror",
+        )),
+        ("interrupted", ("execução interrompida", "execucao interrompida")),
+    )
+    for code, markers in signatures:
+        if any(marker in text for marker in markers):
+            codes.append(code)
+    if not codes and status == "partial":
+        codes.append("other_partial")
+    elif not codes and status == "failed":
+        codes.append("other_failure")
+    return codes
+
+
+def radar_health(run: CaptureRun | None) -> dict | None:
+    if not run:
+        return None
+    return {
+        "status": run.status,
+        "started_at": iso(run.started_at),
+        "finished_at": iso(run.finished_at),
+        "records_seen": run.records_seen,
+        "records_created": run.records_created,
+        "records_skipped": run.records_skipped,
+        "diagnostic_codes": radar_diagnostic_codes(run.status, run.message),
+    }
+
+
 def serialize(o):
     return {
         "id": o.id, "company_id": o.company_id, "company_name": o.company.name, "cnpj": o.company.cnpj,
@@ -82,16 +125,18 @@ def serialize_company(c, opportunities: int = 0):
 
 
 @router.get("/health")
-def health():
+def health(db: Session = Depends(get_db)):
     from sqlalchemy import text
-    from app.db.database import engine
-    with engine.connect() as conn:
-        conn.execute(text("SELECT 1"))
+    db.execute(text("SELECT 1"))
+    latest_radar_run = (db.query(CaptureRun)
+                        .filter(CaptureRun.source_name.like("PNCP%"))
+                        .order_by(CaptureRun.started_at.desc(), CaptureRun.id.desc())
+                        .first())
     import os
     revision = os.environ.get("RAILWAY_GIT_COMMIT_SHA", "")
     revision = revision if len(revision) == 40 and all(ch in "0123456789abcdef" for ch in revision.lower()) else None
     return {"status": "ok", "service": "LeadCob AI", "version": "0.5.3",
-            "revision": revision}
+            "revision": revision, "radar": radar_health(latest_radar_run)}
 
 
 @router.get("/dashboard/summary")

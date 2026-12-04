@@ -173,3 +173,17 @@ Piloto autorizado pelo proprietário: cinco CNPJs (Ágil, A M Consultoria, Albat
   ampla somente como contingência dentro do tempo restante. Não mascara execução
   parcial como sucesso e não altera mensagens, APIs pagas ou carga empresarial.
 
+## Continuidade do Radar em 03/12/2026
+
+- O PR #235 foi integrado em `4024e066bb6ae07bc1c5ab82ad614a36a2cdaf44`
+  após CI verde e implantado com a mesma revisão no serviço web e no cron PNCP.
+- Uma execução produtiva controlada, autorizada pelo proprietário, começou às
+  13h48 e terminou por volta de 13h51 de Manaus. Criou 2 oportunidades e elevou
+  `capture_runs` de 16 para 17, mas encerrou como `CRASHED`; portanto, o Radar
+  continua sem homologação.
+- A branch `codex/radar-health-diagnostics-236` acrescenta ao healthcheck somente
+  estado, horários, contagens e códigos de diagnóstico de lista fechada da última
+  coleta PNCP. A mensagem bruta não é publicada. O objetivo é classificar a
+  execução já gravada sem repetir carga produtiva; ainda exige CI, decisão de
+  merge e implantação antes de servir como evidência operacional.
+
