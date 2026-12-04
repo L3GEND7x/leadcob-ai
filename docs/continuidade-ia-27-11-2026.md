@@ -187,3 +187,15 @@ Piloto autorizado pelo proprietário: cinco CNPJs (Ágil, A M Consultoria, Albat
   execução já gravada sem repetir carga produtiva; ainda exige CI, decisão de
   merge e implantação antes de servir como evidência operacional.
 
+## Continuidade do Radar em 04/12/2026
+
+- O PR #236 foi integrado em `7a7141944f7574dea170f29beeff217e85014dc7`,
+  passou os três workflows de `main` e foi implantado na web e no cron PNCP com
+  os dois deployments em `SUCCESS`.
+- O healthcheck da execução agendada de 04/12 registrou `partial`, 75 registros
+  lidos, 0 criados, 73 descartados e código sanitizado `transport_error`. Logs de
+  rede confirmam resolução DNS e tráfego HTTPS com o PNCP, sem bloqueio do banco.
+- A branch `codex/radar-transport-diagnostics-237` detalha somente a classe fixa
+  do erro de transporte já gravado, sem nova coleta e sem expor mensagem, termo,
+  CNPJ ou URL. O próximo ajuste do coletor deve partir desse subtipo comprovado.
+

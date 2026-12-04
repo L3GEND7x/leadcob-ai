@@ -16,8 +16,9 @@ def test_radar_diagnostic_codes_classify_known_failures():
         "coverage_limited",
         "rate_limited",
         "upstream_server_error",
-        "transport_error",
         "invalid_response",
+        "remote_protocol_error",
+        "transport_error",
     ]
     assert radar_diagnostic_codes("partial", "falha não classificada") == ["other_partial"]
     assert radar_diagnostic_codes("failed", "") == ["other_failure"]
@@ -52,7 +53,7 @@ def test_health_exposes_only_sanitized_latest_radar_diagnostic():
                 "records_seen": 7,
                 "records_created": 2,
                 "records_skipped": 3,
-                "diagnostic_codes": ["transport_error"],
+                "diagnostic_codes": ["remote_protocol_error", "transport_error"],
             }
             assert private_marker not in response.text
             assert "12345678000190" not in response.text
