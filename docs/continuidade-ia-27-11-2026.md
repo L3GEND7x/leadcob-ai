@@ -199,3 +199,19 @@ Piloto autorizado pelo proprietário: cinco CNPJs (Ágil, A M Consultoria, Albat
   do erro de transporte já gravado, sem nova coleta e sem expor mensagem, termo,
   CNPJ ou URL. O próximo ajuste do coletor deve partir desse subtipo comprovado.
 
+## Radar homologado e enriquecimento agendável em 07/12/2026
+
+- O PR #237 foi integrado em `2dba114259694dbc2c3124109015750fc81021a1`
+  após quatro workflows verdes. Os três workflows do merge também ficaram verdes,
+  e os serviços web e PNCP foram implantados nessa revisão com `SUCCESS`.
+- A execução automática de 06/12 (`run_id=20`) encerrou `completed`: 10 páginas,
+  85 registros observados, 3 atualizados, 2 oportunidades comprovadas e 132,129
+  segundos. O healthcheck atual registra 0 códigos de diagnóstico. Isso homologa
+  o agendamento e o processamento técnico do Radar, sem afirmar que houve nova
+  oportunidade no dia.
+- A branch `codex/enrichment-scheduler-238` adiciona ao worker existente um modo
+  cron opt-in, limitado a 20 tentativas e com padrão operacional de 3. Ele só
+  consome filas criadas pelo proprietário, publica contagens agregadas, falha de
+  forma visível quando há reencaminhamento e nunca envia abordagem. A ativação
+  produtiva continua separada até conferir a fila e aprovar o pequeno consumo.
+
