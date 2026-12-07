@@ -60,10 +60,6 @@ def radar_diagnostic_codes(status: str, message: str | None) -> list[str]:
         ("coverage_limited", ("coverage_limited",)),
         ("rate_limited", ("http 429", "status code 429", "status_code=429")),
         ("upstream_server_error", tuple(f"http {code}" for code in range(500, 600))),
-        ("transport_error", (
-            "transporterror", "remoteprotocolerror", "connecterror", "connecttimeout",
-            "readtimeout", "writetimeout", "pooltimeout", "networkerror",
-        )),
         ("invalid_response", (
             "invalid_page_shape", "invalid_page_total", "invalid_page_record",
             "incomplete_page", "invalid_official_record", "jsondecodeerror",
@@ -73,6 +69,21 @@ def radar_diagnostic_codes(status: str, message: str | None) -> list[str]:
     for code, markers in signatures:
         if any(marker in text for marker in markers):
             codes.append(code)
+    transport_signatures = (
+        ("remote_protocol_error", "remoteprotocolerror"),
+        ("connect_timeout", "connecttimeout"),
+        ("read_timeout", "readtimeout"),
+        ("write_timeout", "writetimeout"),
+        ("pool_timeout", "pooltimeout"),
+        ("connect_error", "connecterror"),
+        ("read_error", "readerror"),
+        ("write_error", "writeerror"),
+        ("network_error", "networkerror"),
+    )
+    transport_codes = [code for code, marker in transport_signatures if marker in text]
+    if transport_codes or "transporterror" in text:
+        codes.extend(transport_codes)
+        codes.append("transport_error")
     if not codes and status == "partial":
         codes.append("other_partial")
     elif not codes and status == "failed":
