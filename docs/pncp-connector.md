@@ -6,6 +6,9 @@
    com busca exata de cada termo, `tipos_documento=edital`, `status=recebendo_proposta` (padrão) ou `todos`.
    - **Atenção:** este endpoint **não** consta do manual da API de consulta. Pode mudar ou ser bloqueado sem aviso.
      Por isso o resultado dele é tratado apenas como **indício**.
+   - O worker diário alterna dois grupos estáveis de cinco termos. Cada execução cobre metade do vocabulário e
+     duas execuções consecutivas cobrem os dez termos, reduzindo a rajada que o índice passou a encerrar após a
+     sexta consulta. A API manual continua usando os dez termos quando nenhum grupo é informado.
 2. **Classificação de aderência** (`app/services/procurement.py`) sobre o objeto da contratação:
    `alta` (cobrança propriamente dita) · `revisar` (tributário/previdenciário ou menção indireta) · `descartar`.
 3. **Confirmação** — para o que não foi descartado: `GET /api/consulta/v1/orgaos/{cnpj}/compras/{ano}/{sequencial}`
