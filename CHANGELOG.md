@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Radar: o cron alterna diariamente dois grupos de cinco termos do PNCP, reduzindo a rajada que passa a ser recusada depois da sexta consulta e preservando todos os dez termos em uma janela de 48 horas.
+
 - Radar: renova integralmente o cliente HTTP após falha de transporte do PNCP e aumenta o intervalo entre consultas do índice para três segundos, preservando backoff e limite total.
 
 - Radar: deixa de reutilizar conexões HTTP que o índice do PNCP encerra de forma intermitente; cada tentativa abre um socket novo e mantém o backoff e o limite total existentes.
