@@ -89,36 +89,49 @@ def split_control(control: str):
 
 
 def request_json(client: httpx.Client, url: str, params=None, attempts: int = 4, pause: float = 2.0,
-                 deadline: float | None = None):
+                 deadline: float | None = None, client_factory=None):
     """GET com retentativa/backoff. Devolve None para 204/404."""
     last = None
-    for i in range(attempts):
-        remaining = deadline - time.monotonic() if deadline is not None else None
-        if remaining is not None and remaining <= 0:
-            raise PNCPTimeBudgetExceeded("time_budget_exceeded")
-        try:
-            if remaining is None:
-                r = client.get(url, params=params)
-            else:
-                r = client.get(url, params=params, timeout=min(30.0, remaining))
-            if r.status_code in (204, 404):
-                return None
-            if r.status_code == 429 or r.status_code >= 500:
-                raise httpx.HTTPStatusError(f"HTTP {r.status_code}", request=r.request, response=r)
-            r.raise_for_status()  # 4xx restantes = erro de contrato: não adianta repetir
-            return r.json()
-        except httpx.HTTPStatusError as exc:
-            if exc.response is not None and 400 <= exc.response.status_code < 500 and exc.response.status_code != 429:
-                raise
-            last = exc
-        except (httpx.TransportError, ValueError) as exc:
-            last = exc
-        if i < attempts - 1:
-            wait = pause * (2 ** i)
-            if deadline is not None and deadline - time.monotonic() <= wait:
-                raise PNCPTimeBudgetExceeded("time_budget_exceeded") from last
-            time.sleep(wait)
-    raise PNCPUnavailable(f"{type(last).__name__}: {str(last)[:200]}")
+    current = client
+    replacement = None
+    try:
+        for i in range(attempts):
+            remaining = deadline - time.monotonic() if deadline is not None else None
+            if remaining is not None and remaining <= 0:
+                raise PNCPTimeBudgetExceeded("time_budget_exceeded")
+            try:
+                if remaining is None:
+                    r = current.get(url, params=params)
+                else:
+                    r = current.get(url, params=params, timeout=min(30.0, remaining))
+                if r.status_code in (204, 404):
+                    return None
+                if r.status_code == 429 or r.status_code >= 500:
+                    raise httpx.HTTPStatusError(f"HTTP {r.status_code}", request=r.request, response=r)
+                r.raise_for_status()  # 4xx restantes = erro de contrato: não adianta repetir
+                return r.json()
+            except httpx.HTTPStatusError as exc:
+                if exc.response is not None and 400 <= exc.response.status_code < 500 and exc.response.status_code != 429:
+                    raise
+                last = exc
+            except httpx.TransportError as exc:
+                last = exc
+                if client_factory is not None and i < attempts - 1:
+                    if replacement is not None:
+                        replacement.close()
+                    replacement = client_factory()
+                    current = replacement
+            except ValueError as exc:
+                last = exc
+            if i < attempts - 1:
+                wait = pause * (2 ** i)
+                if deadline is not None and deadline - time.monotonic() <= wait:
+                    raise PNCPTimeBudgetExceeded("time_budget_exceeded") from last
+                time.sleep(wait)
+        raise PNCPUnavailable(f"{type(last).__name__}: {str(last)[:200]}")
+    finally:
+        if replacement is not None:
+            replacement.close()
 
 
 def _page(payload, field, total_field):
@@ -233,7 +246,7 @@ def _finish(item: dict, matched: list[str], now: datetime) -> dict:
 
 
 def search_opportunities(terms=None, only_open: bool = True, max_pages: int = 2, confirm: bool = True,
-                         pause: float = 1.2, now: datetime | None = None,
+                         pause: float = 3.0, now: datetime | None = None,
                          time_budget_seconds: float | None = None) -> dict:
     """Descoberta nacional pelo índice de busca + confirmação na API oficial."""
     now = now or datetime.now(timezone.utc)
@@ -258,7 +271,8 @@ def search_opportunities(terms=None, only_open: bool = True, max_pages: int = 2,
                           "pagina": page, "tam_pagina": PAGE_SIZE_SEARCH,
                           "status": "recebendo_proposta" if only_open else "todos"}
                 try:
-                    payload = request_json(client, SEARCH_URL, params, deadline=deadline)
+                    payload = request_json(client, SEARCH_URL, params, deadline=deadline,
+                                           client_factory=_client)
                 except PNCPTimeBudgetExceeded:
                     errors.append("coleta: time_budget_exceeded")
                     budget_exhausted = True
@@ -298,7 +312,7 @@ def search_opportunities(terms=None, only_open: bool = True, max_pages: int = 2,
                     and item["cnpj"] and item["year"] and item["sequential"]):
                 url = f"{BASE_URL}/v1/orgaos/{item['cnpj']}/compras/{item['year']}/{item['sequential']}"
                 try:
-                    official = request_json(client, url, deadline=deadline)
+                    official = request_json(client, url, deadline=deadline, client_factory=_client)
                 except PNCPTimeBudgetExceeded:
                     official = None
                     errors.append("coleta: time_budget_exceeded")
@@ -377,7 +391,7 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
             params = {**base, "codigoModalidadeContratacao": modality, "pagina": 1}
             try:
                 payload = request_json(client, f"{BASE_URL}/v1/contratacoes/publicacao", params,
-                                       deadline=deadline)
+                                       deadline=deadline, client_factory=_client)
                 rows, total = _page(payload, "data", "totalRegistros")
                 page_count = payload.get("totalPaginas") if payload is not None else 0
                 if type(page_count) is not int or page_count < 0 or (rows and not page_count):
@@ -414,7 +428,7 @@ def scan_publications(days: int = 7, max_pages: int = 2, terms=None, pause: floa
                 params = {**base, "codigoModalidadeContratacao": modality, "pagina": page}
                 try:
                     payload = request_json(client, f"{BASE_URL}/v1/contratacoes/publicacao", params,
-                                           deadline=deadline)
+                                           deadline=deadline, client_factory=_client)
                     rows, total = _page(payload, "data", "totalRegistros")
                     page_count = payload.get("totalPaginas") if payload is not None else 0
                     if type(page_count) is not int or page_count < 0 or (rows and not page_count):
