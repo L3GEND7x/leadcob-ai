@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Radar: deixa de reutilizar conexões HTTP que o índice do PNCP encerra de forma intermitente; cada tentativa abre um socket novo e mantém o backoff e o limite total existentes.
+
 - Enriquecimento: adiciona modo cron limitado e opt-in para processar somente filas criadas pelo proprietário, com resultado agregado, códigos de falha visíveis e teto de 20 tentativas; não cria empresas nem envia mensagens.
 
 - Dependências: atualiza o FastAPI para 0.165.2, que corrige a incompatibilidade do logging nativo com OpenTelemetry 1.46 que derrubava requisições e a suíte em instalações novas.

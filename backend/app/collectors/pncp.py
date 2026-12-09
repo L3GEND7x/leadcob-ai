@@ -214,7 +214,15 @@ def merge_official(found: dict, official: dict) -> dict:
 
 # ------------------------------------------------------------------- coleta
 def _client() -> httpx.Client:
-    return httpx.Client(timeout=30.0, headers={"Accept": "application/json", "User-Agent": USER_AGENT})
+    # O índice do PNCP encerra conexões persistentes de forma intermitente. Não
+    # reutilizar sockets evita que a próxima página herde uma conexão já
+    # encerrada pelo upstream; request_json continua responsável pelo backoff.
+    return httpx.Client(
+        timeout=30.0,
+        headers={"Accept": "application/json", "User-Agent": USER_AGENT,
+                 "Connection": "close"},
+        limits=httpx.Limits(max_connections=5, max_keepalive_connections=0),
+    )
 
 
 def _finish(item: dict, matched: list[str], now: datetime) -> dict:

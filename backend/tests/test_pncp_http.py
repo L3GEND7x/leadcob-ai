@@ -56,6 +56,20 @@ def test_retries_on_empty_reply(monkeypatch):
     assert calls["n"] == 3
 
 
+def test_client_does_not_reuse_connections_closed_by_pncp(monkeypatch):
+    captured = {}
+
+    def client(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(pncp.httpx, "Client", client)
+    assert pncp._client() is not None
+    assert captured["headers"]["Connection"] == "close"
+    assert captured["limits"].max_connections == 5
+    assert captured["limits"].max_keepalive_connections == 0
+
+
 def test_search_then_confirm(monkeypatch):
     def handler(req):
         if req.url.path == "/api/search/":
