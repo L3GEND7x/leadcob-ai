@@ -33,7 +33,7 @@ Se uma regra mudar e um registro já gravado passar a "descartar", ele recebe `s
 | Varredura com 3 páginas por modalidade | 800 registros lidos (1,6%) → **0 oportunidades**. Não serve como motor nacional. |
 | Busca + confirmação (1ª execução) | 70 encontrados → 67 descartados → 3 gravados (2 eram falso positivo, ver abaixo) |
 | Busca + confirmação (após ajuste) | DesenvolveSP — credenciamento de cobrança extrajudicial: **comprovada**; Colinas/RS — credenciamento de cobrança de tributos: **sinal a confirmar**; SAMAE/SC — leitura de hidrômetros: **descartado** |
-| Estabilidade do índice de busca | Respostas vazias intermitentes (~30% das consultas em algumas execuções) e recusa temporária após rajadas. Há retentativa com espera; termos que falham ficam registrados e a execução fica `partial`. |
+| Estabilidade do índice de busca | Respostas vazias intermitentes (~30% das consultas em algumas execuções) e recusa temporária após rajadas. Há intervalo de 3 s entre consultas, retentativa com espera e renovação completa do cliente após falha de transporte; termos que ainda falharem ficam registrados e a execução fica `partial`. |
 
 Falsos positivos reais que orientaram as regras: cobrança de pedágio/TAGs, decoração natalina, credenciamento de
 instituições financeiras para arrecadação, cartórios (protesto), serviços gráficos de faturas, leitura de hidrômetros

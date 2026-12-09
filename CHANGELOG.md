@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Radar: renova integralmente o cliente HTTP após falha de transporte do PNCP e aumenta o intervalo entre consultas do índice para três segundos, preservando backoff e limite total.
+
 - Radar: deixa de reutilizar conexões HTTP que o índice do PNCP encerra de forma intermitente; cada tentativa abre um socket novo e mantém o backoff e o limite total existentes.
 
 - Enriquecimento: adiciona modo cron limitado e opt-in para processar somente filas criadas pelo proprietário, com resultado agregado, códigos de falha visíveis e teto de 20 tentativas; não cria empresas nem envia mensagens.

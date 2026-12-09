@@ -56,6 +56,34 @@ def test_retries_on_empty_reply(monkeypatch):
     assert calls["n"] == 3
 
 
+def test_transport_retry_replaces_and_closes_client(monkeypatch):
+    first_calls = {"n": 0}
+    replacement_closed = {"value": False}
+
+    def first_handler(req):
+        first_calls["n"] += 1
+        raise httpx.RemoteProtocolError("upstream closed connection", request=req)
+
+    replacement = httpx.Client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"ok": True}))
+    )
+    original_close = replacement.close
+
+    def close():
+        replacement_closed["value"] = True
+        original_close()
+
+    monkeypatch.setattr(replacement, "close", close)
+    with httpx.Client(transport=httpx.MockTransport(first_handler)) as first:
+        assert pncp.request_json(
+            first, "https://pncp.gov.br/x", pause=0,
+            client_factory=lambda: replacement,
+        ) == {"ok": True}
+
+    assert first_calls["n"] == 1
+    assert replacement_closed["value"] is True
+
+
 def test_client_does_not_reuse_connections_closed_by_pncp(monkeypatch):
     captured = {}
 
