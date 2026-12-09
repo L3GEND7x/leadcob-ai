@@ -37,3 +37,11 @@ persistência e encerramento do contêiner.
 O cron ativado continua em `15 12 * * *` (08h15 de Manaus). Não houve API paga,
 mensagem comercial ou carga nacional de CNPJ. O ensaio remoto `--probe` continua
 sendo diagnóstico, não homologação do job produtivo.
+
+Em 07/12/2026, a execução agendada voltou a encerrar `partial` com o código
+sanitizado `remote_protocol_error`, depois de um ciclo `completed` em 06/12.
+O cliente HTTP reutilizava conexões persistentes embora o próprio índice do PNCP
+as encerre de forma intermitente. A correção desativa keep-alive e envia
+`Connection: close`, garantindo socket novo por tentativa sem aumentar o número
+de tentativas, retirar o backoff ou mascarar falha como sucesso. A homologação do
+Radar exige uma nova execução produtiva e pelo menos o próximo ciclo agendado.
