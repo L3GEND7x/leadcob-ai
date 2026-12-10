@@ -225,6 +225,25 @@ def test_pncp_fallback_uses_only_remaining_time_budget(monkeypatch):
         assert response.json()["fallback"] is True
 
 
+def test_pncp_term_group_limits_search_without_hiding_coverage(monkeypatch):
+    captured = {}
+
+    def search(**kwargs):
+        captured.update(kwargs)
+        return {"records": [], "pages_read": 1, "confirmed": 0, "errors": [],
+                "elapsed_seconds": 1.0, "time_budget_exhausted": False}
+
+    monkeypatch.setattr(pncp, "search_opportunities", search)
+    with TestClient(app) as c:
+        response = c.post("/api/capture/pncp", params={"term_group": 1})
+
+    assert response.status_code == 200
+    assert captured["terms"] == pncp.DEFAULT_TERMS[1::2]
+    assert response.json()["term_group"] == 1
+    assert response.json()["term_count"] == 5
+    assert "cobertura em 48h" in response.json()["message"]
+
+
 def test_agents_error_returns_reason(monkeypatch):
     import app.api.routes as routes
     def boom(db, o):

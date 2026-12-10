@@ -63,6 +63,20 @@ class PNCPTimeBudgetExceeded(PNCPUnavailable):
     """A coleta atingiu o limite total de duração configurado."""
 
 
+def term_group(group: int) -> list[str]:
+    """Divide os termos em dois grupos estáveis, sem perda na janela de 48 h."""
+    if type(group) is not int or group not in (0, 1):
+        raise ValueError("term group must be 0 or 1")
+    return DEFAULT_TERMS[group::2]
+
+
+def scheduled_term_group(day: date) -> int:
+    """Alterna o grupo diário de forma determinística e auditável."""
+    if not isinstance(day, date):
+        raise TypeError("day must be a date")
+    return day.toordinal() % 2
+
+
 def clean(value) -> str:
     if value is None:
         return ""
@@ -479,4 +493,4 @@ def fetch_opportunities(days=7, max_pages=2, terms=None):
 
 __all__ = ["search_opportunities", "scan_publications", "fetch_opportunities", "normalize_record",
            "normalize_search_item", "merge_official", "split_control", "parse_dt", "PNCPUnavailable",
-           "PNCPTimeBudgetExceeded"]
+           "PNCPTimeBudgetExceeded", "term_group", "scheduled_term_group"]

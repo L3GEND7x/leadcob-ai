@@ -347,6 +347,7 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
                  max_pages: int = Query(default=2, ge=1, le=60), days: int = Query(default=7, ge=1, le=30),
                  page_budget: int | None = Query(default=None, ge=6, le=120),
                  time_budget_seconds: int = Query(default=540, ge=30, le=900),
+                 term_group: int | None = Query(default=None, ge=0, le=1),
                  db: Session = Depends(get_db)):
     now_utc = datetime.now(timezone.utc)
     stale_before = now_utc - timedelta(seconds=time_budget_seconds + 120)
@@ -365,9 +366,10 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
     run = CaptureRun(source_name=f"PNCP — {mode}", status="running")
     db.add(run); db.commit(); db.refresh(run)
     collection_started = monotonic()
+    search_terms = pncp.term_group(term_group) if mode == "busca" and term_group is not None else None
     try:
         if mode == "busca":
-            batch = pncp.search_opportunities(only_open=only_open, max_pages=max_pages,
+            batch = pncp.search_opportunities(terms=search_terms, only_open=only_open, max_pages=max_pages,
                                               time_budget_seconds=time_budget_seconds)
         else:
             batch = pncp.scan_publications(days=days, max_pages=max_pages, page_budget=page_budget,
@@ -428,6 +430,8 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
     run.records_seen = len(batch["records"]); run.records_created = created; run.records_skipped = discarded
     notes = [f"modo {mode}", f"páginas lidas: {batch['pages_read']}", f"confirmados na API oficial: {batch.get('confirmed', 0)}",
              f"atualizados: {updated}", f"descartados por aderência: {discarded}"]
+    if search_terms is not None:
+        notes.append(f"grupo de termos: {term_group} ({len(search_terms)}/{len(pncp.DEFAULT_TERMS)}; cobertura em 48h)")
     if batch.get("elapsed_seconds") is not None:
         notes.append(f"duração: {batch['elapsed_seconds']}s de {time_budget_seconds}s")
     if batch.get("coverage_note"):
@@ -442,6 +446,8 @@ def capture_pncp(mode: str = Query(default="busca", pattern="^(busca|varredura)$
             "discarded": discarded, "proven": proven, "to_confirm": len(stored) - proven,
             "elapsed_seconds": batch.get("elapsed_seconds"),
             "time_budget_exhausted": batch.get("time_budget_exhausted", False),
+            "term_group": term_group if search_terms is not None else None,
+            "term_count": len(search_terms) if search_terms is not None else len(pncp.DEFAULT_TERMS),
             "discarded_samples": discarded_samples, "errors": batch["errors"][:10], "message": run.message, "fallback": fallback,
             "duplicates_skipped": updated}  # compatibilidade com o frontend v0.2
 

@@ -215,3 +215,16 @@ Piloto autorizado pelo proprietário: cinco CNPJs (Ágil, A M Consultoria, Albat
   forma visível quando há reencaminhamento e nunca envia abordagem. A ativação
   produtiva continua separada até conferir a fila e aprovar o pequeno consumo.
 
+## Falha recorrente do Radar em 09/12/2026
+
+- Os PRs #239 e #240 foram integrados e implantados após CI verde. As revisões
+  deixaram de reutilizar sockets e passaram a renovar o cliente após falhas de
+  transporte, mas os ensaios produtivos `run_id=24` e `run_id=25` continuaram
+  `partial`, com `remote_protocol_error`/`transport_error`.
+- O segundo ensaio leu seis páginas antes da recusa e terminou com 87 registros,
+  três atualizações e duas oportunidades comprovadas. Isso demonstra que o
+  problema ocorre após a sequência de consultas, não no banco ou no primeiro acesso.
+- A branch `codex/pncp-term-sharding-241` alterna dois grupos de cinco termos no
+  cron. A cobertura completa passa a ser de 48 horas; falhas continuam visíveis.
+  A mudança exige CI, decisão do proprietário, implantação e novo ensaio real.
+
