@@ -228,3 +228,20 @@ Piloto autorizado pelo proprietário: cinco CNPJs (Ágil, A M Consultoria, Albat
   cron. A cobertura completa passa a ser de 48 horas; falhas continuam visíveis.
   A mudança exige CI, decisão do proprietário, implantação e novo ensaio real.
 
+## Continuidade do Radar e segurança em 11/12/2026
+
+- O PR #241 foi integrado e implantado na revisão
+  `ee3457d15fe77ac9f5206362e335ecb4d60be4ce`. O cron executou os dois grupos
+  alternados, mas ambos continuaram parciais: o `run_id=27` (grupo 0) leu três
+  páginas, atualizou dois registros e comprovou uma oportunidade; o `run_id=28`
+  (grupo 1) leu três páginas, atualizou um registro e comprovou uma oportunidade.
+  A segunda execução levou 69,072 segundos. Como o job retorna erro quando a
+  cobertura é parcial, o deployment de 11/12 encerrou como `CRASHED`, sem ocultar
+  a falha. Isso não homologa estabilidade nem cobertura de 48 horas do Radar.
+- A branch `codex/lgpd-security-finalization-242` remove os atributos de evento
+  JavaScript restantes da interface e restringe `script-src` da CSP a `'self'`.
+  A exceção de estilo inline permanece por compatibilidade. Essa mudança não
+  ativa coleta, enriquecimento, importação, assinatura ou envio comercial e só
+  poderá ser integrada após a suíte completa, os workflows do PR e autorização
+  do proprietário.
+
