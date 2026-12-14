@@ -21,11 +21,11 @@ from app.db.models import LoginSession, LoginAttempt, AuditLog
 actor = ContextVar('audit_actor', default='local-owner')
 router = APIRouter(prefix='/api/auth', tags=['Acesso'])
 COOKIE = 'leadcob_session'
-# A interface usa atributos onclick e estilos inline, por isso 'unsafe-inline' em script/style.
-# Mesmo assim a política bloqueia scripts de outros domínios, envio de dados para fora (connect-src),
+# A interface mantém estilos inline, mas não depende mais de JavaScript inline.
+# A política bloqueia scripts de outros domínios, envio de dados para fora (connect-src),
 # formulários para outros sites, <base> e <object>, e o carregamento do painel dentro de outro site.
 CONTENT_SECURITY_POLICY = (
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+    "default-src 'self'; script-src 'self'; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
     "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
     "form-action 'self'; frame-ancestors 'none'"
