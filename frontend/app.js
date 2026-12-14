@@ -137,12 +137,15 @@ async function viewHoje() {
   const d = await api('/daily-intelligence?limit=5');
   V().innerHTML = head('Inteligência do dia · ' + esc(today()), 'Cinco empresas para trabalhar hoje',
     'Escolhidas por regras explicáveis. Cada item separa o que é fato (fonte registrada), indício e hipótese comercial.',
-    '<button onclick="route()">↻ Recalcular</button>')
+    '<button id="today-recalculate">↻ Recalcular</button>')
     + (d.itens.length ? `<div class="cards">${d.itens.map(card).join('')}</div>`
       : panel('Nenhuma empresa elegível agora', '', '<p class="empty">Todas as empresas da base estão encerradas, na lista de supressão ou foram contatadas há pouco. Busque novas empresas em “Encontrar empresas” ou capte sinais.</p>'))
     + `<p class="note">${esc(d.metodo)} Gerado em ${when(d.gerado_em)}.</p>`;
   document.querySelectorAll('[data-daily-enrich]').forEach(button =>
     button.addEventListener('click', () => enrichDailyContactMap(Number(button.dataset.dailyEnrich), button)));
+  $('today-recalculate').addEventListener('click', route);
+  document.querySelectorAll('[data-copy-text]').forEach(button =>
+    button.addEventListener('click', () => copyText(button)));
 }
 function dailyContactBlock(x) {
   const m = x.mapa_contato || x.contactability || {};
@@ -186,7 +189,7 @@ function card(x, i) {
     <dl><dt>Por que hoje</dt><dd>${esc(x.motivo)}</dd>
       <dt>Evidência</dt><dd>${evid}</dd>
       <dt>Serviço sugerido</dt><dd>${esc(x.servico)} <small class="muted">(${esc(x.servico_natureza)})</small></dd>
-      <dt>Como iniciar</dt><dd><div class="quote">${esc(x.abertura)}</div><button class="small" style="margin-top:6px" data-t="${esc(x.abertura)}" onclick="copyText(this)">⧉ Copiar texto</button></dd>
+      <dt>Como iniciar</dt><dd><div class="quote">${esc(x.abertura)}</div><button class="small" style="margin-top:6px" data-t="${esc(x.abertura)}" data-copy-text>⧉ Copiar texto</button></dd>
       <dt>Contato</dt><dd>${dailyContactBlock(x)}</dd>
       <dt>Canal prioritário</dt><dd>${esc(x.canal)}</dd>
       <dt>Próxima ação</dt><dd>${esc(x.proxima_acao)}</dd></dl>
@@ -217,7 +220,7 @@ async function viewEmpresas() {
   const sel = (k, pairs, empty, label) => `<select data-f="${k}" aria-label="${esc(label || empty)}">${opts(pairs, F[k], empty)}</select>`;
   V().innerHTML = head('Prospecção nacional', 'Encontrar empresas',
     'Todos os setores, portes e UFs da base. Cadastro não comprova demanda: a pontuação mostra o que é fato e o que é hipótese.',
-    '<button class="primary" onclick="$(\'dlg-company\').showModal()">＋ Adicionar empresa</button><button onclick="exportCSV()">⇩ Exportar CSV</button>')
+    '<button class="primary" id="companies-add">＋ Adicionar empresa</button><button id="companies-export">⇩ Exportar CSV</button>')
     + `<div class="panel" style="margin-bottom:12px"><div class="filters">
         ${inp('q', 'Razão social, fantasia ou CNPJ')}
         ${sel('region', Object.keys(L.regions).map(r => [r, r]), 'Todas as regiões')}
@@ -238,12 +241,15 @@ async function viewEmpresas() {
         ${sel('has_signal', [['true', 'Com sinal captado'], ['false', 'Sem sinal']], 'Com ou sem sinal')}
         <label class="check"><input type="checkbox" data-f="include_competitors" ${F.include_competitors ? 'checked' : ''}> Incluir concorrentes (CNAE 8291)</label>
       </div></details>
-      <div class="actions"><button onclick="clearFilters()">Limpar filtros</button></div></div>
+      <div class="actions"><button id="companies-clear">Limpar filtros</button></div></div>
       <div id="res"><p class="note">Buscando…</p></div>`;
   V().querySelectorAll('[data-f]').forEach(el => el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => {
     F[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value.trim(); F.page = 1;
     clearTimeout(viewEmpresas._t); viewEmpresas._t = setTimeout(searchCompanies, 300);
   }));
+  $('companies-add').addEventListener('click', () => $('dlg-company').showModal());
+  $('companies-export').addEventListener('click', exportCSV);
+  $('companies-clear').addEventListener('click', clearFilters);
   searchCompanies();
 }
 function clearFilters() { Object.keys(F).forEach(k => delete F[k]); Object.assign(F, { sort: 'score', page: 1, per_page: 25 }); viewEmpresas(); }
@@ -270,7 +276,9 @@ async function searchCompanies() {
       : '<tr><td colspan="9">Nenhuma empresa com esses filtros. Amplie a busca ou importe a base de CNPJ da UF (job em lote).</td></tr>'}
       </tbody></table></div>
       <div class="pager"><span class="note">${d.total ? `Mostrando ${fmt(from)}–${fmt(to)} de ${fmt(reach)}${d.partial ? ` ordenadas por pontuação (${fmt(d.total)} no filtro)` : ''}` : 'Nenhum resultado'}${d.note ? ' · ' + esc(d.note) : ''}</span>
-        <span class="actions"><button class="small" ${d.page <= 1 ? 'disabled' : ''} onclick="goPage(${d.page - 1})">← Anterior</button><button class="small" ${to >= reach ? 'disabled' : ''} onclick="goPage(${d.page + 1})">Próxima →</button></span></div>`;
+        <span class="actions"><button id="companies-prev" class="small" ${d.page <= 1 ? 'disabled' : ''}>← Anterior</button><button id="companies-next" class="small" ${to >= reach ? 'disabled' : ''}>Próxima →</button></span></div>`;
+    $('companies-prev')?.addEventListener('click', () => goPage(d.page - 1));
+    $('companies-next')?.addEventListener('click', () => goPage(d.page + 1));
   } catch (e) { box.innerHTML = `<p class="note">${esc(errMsg(e, 'Falha na busca.'))}</p>`; }
 }
 function exportCSV() {
@@ -306,14 +314,14 @@ async function viewSinais() {
   if (!$('rows')) {
     V().innerHTML = head('Prospecção · fontes públicas', 'Sinais e oportunidades',
       'Editais (PNCP), vagas de cobrança (Greenhouse/Lever) e sinais cadastrados por você. Só é “comprovada” a oportunidade com edital aberto, aderente e confirmado na API oficial.',
-      '<button class="capture" id="capture-pncp" onclick="capturePNCP()">⌕ Buscar editais PNCP</button><button class="capture" id="capture-jobs" onclick="captureJobs()">↗ Buscar vagas públicas</button><button class="primary" onclick="$(\'dlg-opp\').showModal()">＋ Nova oportunidade</button>')
+      '<button class="capture" id="capture-pncp">⌕ Buscar editais PNCP</button><button class="capture" id="capture-jobs">↗ Buscar vagas públicas</button><button class="primary" id="opportunity-add">＋ Nova oportunidade</button>')
       + `<section class="kpis" id="opp-kpis"></section>
-      <div class="filters inline"><input id="search" placeholder="Buscar empresa ou título..." aria-label="Buscar empresa ou título" oninput="render()">
+      <div class="filters inline"><input id="search" placeholder="Buscar empresa ou título..." aria-label="Buscar empresa ou título">
         <input id="keywords" placeholder="Palavras-chave (ex.: cobrança)" aria-label="Palavras-chave da vaga">
         <label class="check"><input id="freelance-only" type="checkbox"> Somente freelance</label>
-        <select id="kind" aria-label="Frente" onchange="render()"><option value="">Todas as frentes</option><option value="hiring">Vagas de cobrança</option><option value="outsourcing">Terceirização</option><option value="public_procurement">Editais públicos</option></select>
+        <select id="kind" aria-label="Frente"><option value="">Todas as frentes</option><option value="hiring">Vagas de cobrança</option><option value="outsourcing">Terceirização</option><option value="public_procurement">Editais públicos</option></select>
         <select id="status" aria-label="Status" ><option value="">Todos os status</option><option value="review">Em análise</option><option value="qualified">Qualificado</option><option value="discarded">Descartado</option></select>
-        <select id="signal" aria-label="Tipo de sinal" onchange="render()"><option value="">Comprovadas e sinais</option><option value="oportunidade_comprovada">Só comprovadas</option><option value="sinal_a_confirmar">Só sinais a confirmar</option></select></div>
+        <select id="signal" aria-label="Tipo de sinal"><option value="">Comprovadas e sinais</option><option value="oportunidade_comprovada">Só comprovadas</option><option value="sinal_a_confirmar">Só sinais a confirmar</option></select></div>
       <div class="tablebox"><table><thead><tr><th>Empresa / oportunidade</th><th>Frente</th><th>Localização</th><th>Origem / prazo</th><th>Score</th><th>Status</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="7">Carregando…</td></tr></tbody></table></div>
       <div class="grid2" style="margin-top:14px">${panel('Pipeline de agentes', 'Rode pelo botão ↗ de cada linha', `<div class="rows">
         <div class="row"><span class="pill">01</span><div class="main"><strong>Pesquisa</strong><small>Confere fonte, URL e evidência registradas</small></div></div>
@@ -328,6 +336,12 @@ async function viewSinais() {
     $('keywords').addEventListener('input', refresh);
     $('freelance-only').addEventListener('change', refresh);
     $('status').addEventListener('change', refresh);
+    $('capture-pncp').addEventListener('click', capturePNCP);
+    $('capture-jobs').addEventListener('click', captureJobs);
+    $('opportunity-add').addEventListener('click', () => $('dlg-opp').showModal());
+    $('search').addEventListener('input', render);
+    $('kind').addEventListener('change', render);
+    $('signal').addEventListener('change', render);
   }
   const sequence = (viewSinais._sequence || 0) + 1;
   viewSinais._sequence = sequence;
@@ -366,8 +380,10 @@ function render() {
       <td>${src}${extra ? `<span class="deadline">${extra}</span>` : ''}${dl}</td>
       <td><span class="score" title="${esc(x.score_reason)}">${x.score}/100</span></td>
       <td><span class="status ${esc(x.status)}">${STATUS[x.status] || 'EM ANÁLISE'}</span></td>
-      <td><button class="action" title="Executar agentes" onclick="runAgents(${x.id})">↗</button></td></tr>`;
+      <td><button class="action" title="Executar agentes" data-run-agent="${x.id}">↗</button></td></tr>`;
   }).join('') : '<tr><td colspan="7">Nenhuma oportunidade encontrada.</td></tr>';
+  document.querySelectorAll('[data-run-agent]').forEach(button =>
+    button.addEventListener('click', () => runAgents(Number(button.dataset.runAgent))));
 }
 async function runAgents(id) {
   try {
@@ -436,10 +452,13 @@ async function viewCRM() {
       : '<p class="note">Vazio.</p>'}</div>`;
   const now = Date.now();
   V().innerHTML = head('Relacionamento comercial', 'CRM comercial', 'Funil de 13 etapas. Para mover uma empresa, abra a ficha: cada mudança fica registrada no histórico e na auditoria.',
-    '<button class="primary" onclick="$(\'dlg-company\').showModal()">＋ Adicionar empresa</button>')
+    '<button class="primary" id="crm-add-company">＋ Adicionar empresa</button>')
     + `<div class="board">${p.stages.map(col).join('')}</div>`
-    + `<div class="grid2" style="margin-top:14px">${panel('Tarefas em aberto', 'Follow-ups e atividades com prazo', tasks.length ? `<div>${tasks.map(t => `<div class="task ${t.overdue ? 'overdue' : ''}"><div class="main"><strong>${esc(t.title)}</strong><small>${t.company_id ? `<a class="src" href="#/empresa/${t.company_id}">${esc(t.company_name)}</a> · ` : ''}${t.due_at ? (t.overdue ? 'atrasada desde ' : 'até ') + when(t.due_at) : 'sem prazo'}</small></div><button class="small" onclick="doneTask(${t.id})">✓ Concluir</button></div>`).join('')}</div>` : '<p class="empty">Nenhuma tarefa em aberto.</p>')}
+    + `<div class="grid2" style="margin-top:14px">${panel('Tarefas em aberto', 'Follow-ups e atividades com prazo', tasks.length ? `<div>${tasks.map(t => `<div class="task ${t.overdue ? 'overdue' : ''}"><div class="main"><strong>${esc(t.title)}</strong><small>${t.company_id ? `<a class="src" href="#/empresa/${t.company_id}">${esc(t.company_name)}</a> · ` : ''}${t.due_at ? (t.overdue ? 'atrasada desde ' : 'até ') + when(t.due_at) : 'sem prazo'}</small></div><button class="small" data-crm-done-task="${t.id}">✓ Concluir</button></div>`).join('')}</div>` : '<p class="empty">Nenhuma tarefa em aberto.</p>')}
       ${panel('Regras do funil', '', `<p class="note">• “Perdido” exige motivo.<br>• Empresas na lista de supressão (“Não contatar”) não podem receber contato nem mudar de etapa até serem retiradas da lista em Configurações.<br>• Um novo contato antes do intervalo mínimo (Configurações) pede confirmação, para evitar abordagens repetidas.<br>• Registrar contato, resposta, reunião, proposta ou contrato avança a etapa automaticamente; nunca a faz voltar.</p>`)}</div>`;
+  $('crm-add-company').addEventListener('click', () => $('dlg-company').showModal());
+  document.querySelectorAll('[data-crm-done-task]').forEach(button =>
+    button.addEventListener('click', () => doneTask(Number(button.dataset.crmDoneTask))));
 }
 async function doneTask(id) {
   try { await send('/tasks/' + id, 'PATCH', { done: true }); toast('Tarefa concluída.'); route(); }
@@ -461,7 +480,7 @@ async function viewEmpresa(id) {
       <p>${esc(s.source)} · captado em ${when(s.captured_at)}${s.deadline ? ' · prazo ' + when(s.deadline) : ''}</p><p>Leitura: ${esc(s.reading)}</p>${s.excerpt ? `<p class="muted">${esc(s.excerpt)}</p>` : ''}<p class="muted">⚠ ${esc(s.caveat)}</p></div>`).join('')
     : '<p class="empty">Nenhum sinal captado para esta empresa. A pontuação vem do cadastro (fato), do porte e capital (indício) e do setor (hipótese).</p>';
   const timeline = c.timeline.length ? `<ul class="timeline">${c.timeline.map(t => `<li class="${esc(t.kind)}"><small>${when(t.at)} · ${esc(t.kind_label)}${t.channel ? ' · ' + esc(t.channel) : ''}${t.outcome ? ' · ' + esc(t.outcome) : ''}</small><p>${esc(t.summary)}</p></li>`).join('')}</ul>` : '<p class="empty">Sem histórico.</p>';
-  const tasks = c.tasks.length ? c.tasks.map(t => `<div class="task ${!t.done && t.due_at && new Date(t.due_at) < new Date() ? 'overdue' : ''}"><div class="main"><strong>${t.done ? '✓ ' : ''}${esc(t.title)}</strong><small>${t.due_at ? 'até ' + when(t.due_at) : 'sem prazo'}${t.done ? ' · concluída' : ''}</small></div>${t.done ? '' : `<button class="small" onclick="doneTask(${t.id})">✓ Concluir</button>`}</div>`).join('') : '<p class="empty">Nenhuma tarefa.</p>';
+  const tasks = c.tasks.length ? c.tasks.map(t => `<div class="task ${!t.done && t.due_at && new Date(t.due_at) < new Date() ? 'overdue' : ''}"><div class="main"><strong>${t.done ? '✓ ' : ''}${esc(t.title)}</strong><small>${t.due_at ? 'até ' + when(t.due_at) : 'sem prazo'}${t.done ? ' · concluída' : ''}</small></div>${t.done ? '' : `<button class="small" data-sheet-done-task="${t.id}">✓ Concluir</button>`}</div>`).join('') : '<p class="empty">Nenhuma tarefa.</p>';
   const mc = c.market_context;
   const market = mc ? `<p class="note">${esc(mc.aviso)}</p><div class="kpi">${fmt(mc.total_processos)}</div><p class="note">processos de cobrança na Justiça Estadual de ${esc(mc.uf)} (${esc(mc.periodo?.inicio || '')} a ${esc(mc.periodo?.fim || '')})</p>${(mc.tipos || []).map(t => `<div class="bar"><span>${esc(t.label)}</span><b>${fmt(t.processos)}</b></div>`).join('')}`
     : '<p class="empty">Sem fotografia do DataJud para a UF desta empresa. Gere em “Radar de mercado”.</p>';
@@ -489,10 +508,10 @@ async function viewEmpresa(id) {
         <div class="end"><button class="primary">Salvar</button></div></form>`)}
       ${panel('Mapa de contato', 'Como chegar à organização usando somente canais institucionais', suppressed ? '<p class="note">Empresa na lista de supressão.</p>' : '<div id="contact-map"><p class="note">Carregando mapa…</p></div><div class="actions" style="margin:8px 0"><button class="primary" id="contact-map-enrich">⌕ Montar / atualizar mapa de contato</button></div>')}
       ${panel('Contatos institucionais', 'Só canais da empresa (nunca pessoais), com a origem registrada', suppressed ? '<p class="note">Empresa na lista de supressão.</p>' : `<div id="co-contacts"><p class="note">Carregando…</p></div>
-        <div class="actions" style="margin:8px 0"><button class="small" onclick="searchDomain(${JSON.stringify(c.id)})">⌕ Sugerir sites pelo CNPJ</button>${c.website ? `<button class="small" onclick="discoverContacts(${JSON.stringify(c.id)})">⌕ Buscar canais no site oficial</button>` : ''}<a class="btn small" target="_blank" rel="noopener" href="https://duckduckgo.com/?q=${encodeURIComponent('"' + c.name + '" ' + (c.cnpj_formatted || '') + ' site oficial contato')}">↗ Pesquisar o site oficial</a></div>
+        <div class="actions" style="margin:8px 0"><button class="small" id="sheet-domain-search">⌕ Sugerir sites pelo CNPJ</button>${c.website ? '<button class="small" id="sheet-discover-contacts">⌕ Buscar canais no site oficial</button>' : ''}<a class="btn small" target="_blank" rel="noopener" href="https://duckduckgo.com/?q=${encodeURIComponent('"' + c.name + '" ' + (c.cnpj_formatted || '') + ' site oficial contato')}">↗ Pesquisar o site oficial</a></div>
         ${c.website ? '' : '<p class="note">Sem site cadastrado: pesquise, confira que é o site oficial da empresa e salve-o no campo "Site institucional" acima.</p>'}
         <div id="domain-candidates" aria-live="polite"></div><form id="f-contact" class="form"><label class="f">Canal<select name="kind"><option value="email">E-mail</option><option value="website">Site</option><option value="phone">Telefone</option><option value="whatsapp">WhatsApp</option><option value="linkedin">LinkedIn</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></label><label class="f">Valor<input name="value" required minlength="3" maxlength="500"></label><label class="f full">Onde você encontrou (fonte)<input name="source_name" required minlength="2" maxlength="120" placeholder="Ex.: página Fale Conosco do site oficial"></label><label class="f full">URL da fonte (opcional)<input name="source_url" maxlength="1000"></label><div class="end"><button>＋ Adicionar contato</button></div></form>`)}
-      ${panel('Abordagem sugerida', 'Gerada com os fatos desta ficha. Nada é enviado pelo sistema.', suppressed ? '<p class="note">Empresa na lista de supressão: nenhuma abordagem é gerada.</p>' : '<div id="approach"><button class="primary" onclick="loadApproach(' + JSON.stringify(c.id) + ')">✉ Gerar e-mail, WhatsApp, roteiro e follow-ups</button></div>')}
+      ${panel('Abordagem sugerida', 'Gerada com os fatos desta ficha. Nada é enviado pelo sistema.', suppressed ? '<p class="note">Empresa na lista de supressão: nenhuma abordagem é gerada.</p>' : '<div id="approach"><button class="primary" id="sheet-load-approach">✉ Gerar e-mail, WhatsApp, roteiro e follow-ups</button></div>')}
       ${panel('Registrar interação', c.last_outreach_at ? 'Último contato em ' + when(c.last_outreach_at) : 'Nenhum contato registrado', `<form id="f-int" class="form">
         <label class="f">Tipo<select name="kind">${opts(KINDS, 'contato')}</select></label>
         <label class="f">Canal<select name="channel">${opts(CHANNELS, 'email', '—')}</select></label>
@@ -579,7 +598,9 @@ async function loadCompanyContacts(id) {
   try {
     const d = await api('/contacts?company_id=' + encodeURIComponent(id));
     const ST = { a_verificar: ['A VERIFICAR', 'warn'], verificado: ['VERIFICADO', 'ok'], invalido: ['INVÁLIDO', 'bad'] };
-    box.innerHTML = d.items.length ? d.items.map(x => `<div class="task"><div class="main"><strong>${esc(x.value)}</strong><small>${esc(x.kind)} · ${x.source_url ? `<a class="src" href="${esc(safeHttpUrl(x.source_url))}" target="_blank" rel="noopener">${esc(x.source_name)}</a>` : esc(x.source_name)} <span class="badge ${ST[x.status][1]}">${ST[x.status][0]}</span></small></div>${contactAction(x)}${x.status !== 'verificado' ? `<button class="small" onclick="verifyContact(${x.id},'verificado')">✓ Confirmar</button>` : ''}${x.status !== 'invalido' ? `<button class="small" onclick="verifyContact(${x.id},'invalido')">✕ Inválido</button>` : ''}</div>`).join('') : '<p class="empty">Nenhum contato institucional cadastrado.</p>';
+    box.innerHTML = d.items.length ? d.items.map(x => `<div class="task"><div class="main"><strong>${esc(x.value)}</strong><small>${esc(x.kind)} · ${x.source_url ? `<a class="src" href="${esc(safeHttpUrl(x.source_url))}" target="_blank" rel="noopener">${esc(x.source_name)}</a>` : esc(x.source_name)} <span class="badge ${ST[x.status][1]}">${ST[x.status][0]}</span></small></div>${contactAction(x)}${x.status !== 'verificado' ? `<button class="small" data-verify-contact="${x.id}" data-contact-status="verificado">✓ Confirmar</button>` : ''}${x.status !== 'invalido' ? `<button class="small" data-verify-contact="${x.id}" data-contact-status="invalido">✕ Inválido</button>` : ''}</div>`).join('') : '<p class="empty">Nenhum contato institucional cadastrado.</p>';
+    box.querySelectorAll('[data-verify-contact]').forEach(button =>
+      button.addEventListener('click', () => verifyContact(Number(button.dataset.verifyContact), button.dataset.contactStatus)));
   } catch (e) { box.innerHTML = `<p class="note">${esc(errMsg(e, 'Contatos indisponíveis.'))}</p>`; }
 }
 async function discoverContacts(id) {
@@ -625,6 +646,11 @@ async function refreshCompanyRegistry(id, button) {
 function bindSheet(c) {
   loadCompanyContacts(c.id);
   loadContactMap(c.id);
+  document.querySelectorAll('[data-sheet-done-task]').forEach(button =>
+    button.addEventListener('click', () => doneTask(Number(button.dataset.sheetDoneTask))));
+  $('sheet-domain-search')?.addEventListener('click', () => searchDomain(c.id));
+  $('sheet-discover-contacts')?.addEventListener('click', () => discoverContacts(c.id));
+  $('sheet-load-approach')?.addEventListener('click', () => loadApproach(c.id));
   $('contact-map-enrich')?.addEventListener('click', () => enrichContactMap(c.id));
   const fc = $('f-contact');
   if (fc) fc.addEventListener('submit', async e => {
@@ -697,9 +723,11 @@ function bars(items, labelKey, extra) {
 }
 async function viewRadar() {
   V().innerHTML = head('DataJud · CNJ', 'Radar de mercado', 'Volume e tipo de cobrança ajuizada na Justiça Estadual por UF. Dado agregado: orienta onde e em quais setores prospectar, mas não diz nada sobre uma empresa específica.',
-    '<select id="m-uf" aria-label="UF" onchange="loadMarket()" style="width:auto"></select><button class="capture" id="m-refresh" onclick="refreshMarket()">⟳ Atualizar pelo DataJud</button>')
+    '<select id="m-uf" aria-label="UF" style="width:auto"></select><button class="capture" id="m-refresh">⟳ Atualizar pelo DataJud</button>')
     + '<div id="m-body" class="market"><p class="note">Carregando…</p></div>';
   $('m-uf').innerHTML = UFS.map(u => `<option ${u === 'AM' ? 'selected' : ''}>${u}</option>`).join('');
+  $('m-uf').addEventListener('change', loadMarket);
+  $('m-refresh').addEventListener('click', refreshMarket);
   loadMarket();
 }
 function renderMarket(d) {
@@ -754,10 +782,10 @@ async function viewConfig() {
         <label class="f">Retenção de contatos inválidos/suprimidos (dias)<input name="contact_retention_days" type="number" min="1" max="3650" value="${s.contact_retention_days == null ? '' : esc(s.contact_retention_days)}" placeholder="Desativada"></label>
         <p class="note full">Deixe vazio para manter a anonimização desativada. Defina o prazo somente após aprovar a política de retenção.</p>
         <div class="end"><button class="primary">Salvar configurações</button></div></form>`)}
-      ${panel('Lista de supressão (não contatar)', 'Empresas que pediram para não receber contato ou que você bloqueou', `${sup.length ? `<div>${sup.map(x => `<div class="task"><div class="main"><strong>${x.company_id ? `<a class="src" href="#/empresa/${x.company_id}">${esc(x.company_name || x.cnpj)}</a>` : esc(x.company_name || x.cnpj || '—')}</strong><small>${esc(x.cnpj || '')}${x.reason ? ' · ' + esc(x.reason) : ''} · desde ${day(x.created_at)}</small></div><button class="small" onclick="unsuppress(${x.id})">Retirar</button></div>`).join('')}</div>` : '<p class="empty">Lista vazia.</p>'}
+      ${panel('Lista de supressão (não contatar)', 'Empresas que pediram para não receber contato ou que você bloqueou', `${sup.length ? `<div>${sup.map(x => `<div class="task"><div class="main"><strong>${x.company_id ? `<a class="src" href="#/empresa/${x.company_id}">${esc(x.company_name || x.cnpj)}</a>` : esc(x.company_name || x.cnpj || '—')}</strong><small>${esc(x.cnpj || '')}${x.reason ? ' · ' + esc(x.reason) : ''} · desde ${day(x.created_at)}</small></div><button class="small" data-unsuppress="${x.id}">Retirar</button></div>`).join('')}</div>` : '<p class="empty">Lista vazia.</p>'}
         <form id="f-addsup" class="form" style="margin-top:10px"><label class="f">CNPJ<input name="cnpj" required placeholder="00.000.000/0000-00"></label><label class="f">Motivo<input name="reason" maxlength="1000"></label><div class="end"><button>⛔ Incluir</button></div></form>`)}
       ${panel('Dados e LGPD', '', `<p class="note">• A base guarda só dados de pessoa jurídica: razão social, CNAE, porte, capital, município/UF e situação cadastral. Sócios, CPF, e-mail e telefone do cadastro da Receita são descartados na importação; empresário individual (natureza 2135) fica fora por padrão.<br>• Dados judiciais (DataJud) são agregados por UF e não identificam empresas.<br>• Nenhum contato é enviado pelo sistema: abordagens, cobranças, protestos e negativações dependem sempre de decisão humana.<br>• Toda mudança de etapa, supressão, exportação e alteração de configurações fica na trilha de auditoria.</p>
-        <div class="actions"><button onclick="exportCSV()">⇩ Exportar empresas (CSV, só PJ, sem suprimidas)</button></div>`)}</div>`;
+        <div class="actions"><button id="config-export">⇩ Exportar empresas (CSV, só PJ, sem suprimidas)</button></div>`)}</div>`;
   $('f-set').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target, ufs = [...f.querySelectorAll('input[name=uf]:checked')].map(i => i.value);
@@ -775,6 +803,9 @@ async function viewConfig() {
     try { await send('/suppression', 'POST', { cnpj: e.target.cnpj.value, reason: e.target.reason.value.trim() }); toast('Incluída na lista de supressão.'); viewConfig(); }
     catch (err) { toast(errMsg(err), 7000, true); }
   });
+  document.querySelectorAll('[data-unsuppress]').forEach(button =>
+    button.addEventListener('click', () => unsuppress(Number(button.dataset.unsuppress))));
+  $('config-export').addEventListener('click', exportCSV);
 }
 async function unsuppress(id) {
   try { await send('/suppression/' + id, 'DELETE'); toast('Retirada da lista. A empresa volta como “Acompanhar futuramente”.'); route(); }
@@ -786,7 +817,7 @@ async function loadApproach(id) {
   const box = $('approach'); box.innerHTML = '<p class="note">Gerando…</p>';
   try {
     const a = await api(`/companies/${encodeURIComponent(id)}/approach`);
-    const copy = t => `<button class="small" data-t="${esc(t)}" onclick="copyText(this)">⧉ Copiar</button>`;
+    const copy = t => `<button class="small" data-t="${esc(t)}" data-approach-copy>⧉ Copiar</button>`;
     const base = `<details class="more"><summary>Base usada (fatos e hipóteses)</summary><ul class="note">${a.baseado_em.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
     const care = `<div class="warnbox">⚠ ${a.cuidados.map(esc).join('<br>⚠ ')}</div>`;
     if (a.modo === 'edital') {
@@ -795,11 +826,15 @@ async function loadApproach(id) {
     }
     const [email, wa, call] = a.mensagens;
     box.innerHTML = `
-      <h3>E-mail</h3><p class="note"><b>Assunto:</b> ${esc(email.assunto)} ${copy(email.assunto)}</p><div class="quote" style="white-space:pre-wrap">${esc(email.texto)}</div><div class="actions" style="margin:6px 0 14px">${copy(email.texto)}<button class="small" onclick="prefillInteraction('contato','email')">Registrar como enviado</button></div>
-      <h3>${esc(wa.canal)}</h3><div class="quote" style="white-space:pre-wrap">${esc(wa.texto)}</div><div class="actions" style="margin:6px 0 14px">${copy(wa.texto)}<button class="small" onclick="prefillInteraction('contato','whatsapp')">Registrar como enviado</button></div>
+      <h3>E-mail</h3><p class="note"><b>Assunto:</b> ${esc(email.assunto)} ${copy(email.assunto)}</p><div class="quote" style="white-space:pre-wrap">${esc(email.texto)}</div><div class="actions" style="margin:6px 0 14px">${copy(email.texto)}<button class="small" data-prefill-kind="contato" data-prefill-channel="email">Registrar como enviado</button></div>
+      <h3>${esc(wa.canal)}</h3><div class="quote" style="white-space:pre-wrap">${esc(wa.texto)}</div><div class="actions" style="margin:6px 0 14px">${copy(wa.texto)}<button class="small" data-prefill-kind="contato" data-prefill-channel="whatsapp">Registrar como enviado</button></div>
       <details class="more"><summary>Roteiro de ligação e objeções</summary>${call.etapas.map(e => `<p class="note"><b>${esc(e.etapa)}:</b> ${esc(e.texto)}</p>`).join('')}${call.objecoes.map(o => `<p class="note"><b>“${esc(o.objecao)}”</b> → ${esc(o.resposta)}</p>`).join('')}</details>
       <details class="more"><summary>7 follow-ups</summary>${a.follow_ups.map(f => `<div class="signal"><strong>${esc(f.tipo)}</strong> <small class="muted">· cerca de ${f.dias_depois} dia(s) depois</small><p style="white-space:pre-wrap">${esc(f.texto)}</p>${copy(f.texto)}</div>`).join('')}</details>
       ${base}${care}`;
+    box.querySelectorAll('[data-approach-copy]').forEach(button =>
+      button.addEventListener('click', () => copyText(button)));
+    box.querySelectorAll('[data-prefill-channel]').forEach(button =>
+      button.addEventListener('click', () => prefillInteraction(button.dataset.prefillKind, button.dataset.prefillChannel)));
   } catch (e) { box.innerHTML = `<p class="note">${esc(errMsg(e, 'Não foi possível gerar a abordagem.'))}</p>`; }
 }
 function prefillInteraction(kind, channel) {
@@ -846,7 +881,7 @@ async function viewCarteira(id, ref) {
   const max = Math.max(1, ...d.faixas.map(b => b.valor));
   V().innerHTML = `<p style="margin:0 0 10px"><a class="src" href="#/cobranca">← Carteiras</a></p>`
     + head('Carteira · ' + esc(d.source_note || 'origem não informada'), esc(d.name), `Análise na data de referência ${esc(d.data_referencia.split('-').reverse().join('/'))}.`,
-      `<input type="date" id="pf-ref" value="${esc(d.data_referencia)}" style="width:auto"><button onclick="viewCarteira(${JSON.stringify(d.id)}, $('pf-ref').value)">Recalcular</button><button onclick="delPortfolio(${JSON.stringify(d.id)})">Excluir</button>`)
+      `<input type="date" id="pf-ref" value="${esc(d.data_referencia)}" style="width:auto"><button id="portfolio-recalculate">Recalcular</button><button id="portfolio-delete">Excluir</button>`)
     + `<section class="kpis">
         <article><small>Valor em aberto</small><strong>${money(r.valor_aberto)}</strong><span>${fmt(r.titulos_abertos)} título(s)</span></article>
         <article class="accent"><small>Valor vencido</small><strong>${money(r.valor_vencido)}</strong><span>${r.pct_vencido.toLocaleString('pt-BR')}% do aberto</span></article>
@@ -855,6 +890,8 @@ async function viewCarteira(id, ref) {
         <article><small>Pagos</small><strong>${fmt(r.titulos_pagos)}</strong><span>${money(r.valor_pago)}</span></article></section>`
     + panel('Faixas de atraso e estratégia sugerida', 'Sugestões de rotina operacional. Decisão e execução são humanas.', d.faixas.map(b => `<div class="bar"><span>${esc(b.label)} · ${fmt(b.titulos)} título(s)</span><b>${money(b.valor)} · ${b.pct_valor.toLocaleString('pt-BR')}%</b><i style="--w:${(100 * b.valor / max).toFixed(1)}%"></i><small>${esc(b.estrategia)}</small></div>`).join(''))
     + `<div class="warnbox">${d.avisos.map(esc).join('<br>')}</div><div id="portfolio-items"></div>`;
+  $('portfolio-recalculate').addEventListener('click', () => viewCarteira(d.id, $('pf-ref').value));
+  $('portfolio-delete').addEventListener('click', () => delPortfolio(d.id));
   renderPortfolioItems(d);
 }
 async function delPortfolio(id) {
@@ -907,8 +944,10 @@ async function viewScripts() {
   const draw = () => {
     const q = $('sc-q').value.toLowerCase(), cat = $('sc-cat').value;
     const items = SCRIPTS.scripts.filter(s => (!cat || s.categoria === cat) && (!q || (s.titulo + ' ' + s.texto + ' ' + s.quando_usar).toLowerCase().includes(q)));
-    $('sc-list').innerHTML = items.length ? items.map(s => `<article class="card"><header><div><small class="eyebrow">${esc(s.categoria)} · ${esc(s.canal)}</small><h2 style="display:block;margin-top:4px">${esc(s.titulo)}</h2></div><button class="small" data-t="${esc(s.texto)}" onclick="copyText(this)">⧉ Copiar</button></header>
+    $('sc-list').innerHTML = items.length ? items.map(s => `<article class="card"><header><div><small class="eyebrow">${esc(s.categoria)} · ${esc(s.canal)}</small><h2 style="display:block;margin-top:4px">${esc(s.titulo)}</h2></div><button class="small" data-t="${esc(s.texto)}" data-script-copy>⧉ Copiar</button></header>
       <p class="note">Quando usar: ${esc(s.quando_usar)}</p><div class="quote" style="white-space:pre-wrap">${esc(s.texto)}</div>${s.cuidados ? `<div class="warnbox">⚠ ${esc(s.cuidados)}</div>` : ''}</article>`).join('') : '<p class="empty">Nenhum script encontrado.</p>';
+    document.querySelectorAll('[data-script-copy]').forEach(button =>
+      button.addEventListener('click', () => copyText(button)));
   };
   $('sc-q').oninput = draw; $('sc-cat').onchange = draw; draw();
 }
@@ -958,3 +997,9 @@ async function viewContatos() {
   $('sync-contacts').onclick = async () => { const b = $('sync-contacts'); b.disabled = true; try { let cursor = 0, added = 0, batches = 0; do { const result = await send('/contacts/sync?after_id=' + cursor, 'POST'); added += result.added; cursor = result.next_cursor || 0; batches++; b.textContent = `Sincronizando… ${batches}`; } while (cursor); toast(`${added} contato(s) incorporado(s) das fichas existentes.`); offset = 0; await refresh(); } catch(e) { toast(errMsg(e), 5000, true); } finally { b.disabled = false; b.textContent = 'Sincronizar fichas'; } };
   await refresh();
 }
+
+
+document.getElementById('fill-cnpj-button')?.addEventListener('click', fillFromCNPJ);
+document.querySelectorAll('[data-close-dialog]').forEach(button => {
+  button.addEventListener('click', () => button.closest('dialog')?.close());
+});
